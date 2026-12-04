@@ -367,7 +367,8 @@ if __name__ == "__main__":
         history = wall_history()
         rows = styled(history)
         invented = scene_director.invented_places()
-        settings = json.loads(THEMES_FILE.with_name("scene-settings.json").read_text())["settings"]
+        import scene_settings
+        settings = scene_settings.load()
         known = [s["id"] for s in settings] + list(invented)
         print("recent styles  :", ", ".join(recent_styles(rows, "", set())) or "none")
         print("recent settings:", ", ".join(recent_settings(rows, known)) or "none")

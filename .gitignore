@@ -64,6 +64,8 @@ db/scene-activities/
 db/guests.json
 db/scene-director/
 db/scene-concepts/
+# This household's own settings, laid over tools/scene-settings.json (tools/scene_settings.py).
+db/scene-settings.json
 tools/op.env
 
 # Release prep: private, never published

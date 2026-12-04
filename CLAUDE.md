@@ -554,6 +554,13 @@ The kiosk's one knob is `DASHBOARD_URL` in `<pi>/.config/kiosk.env` (seeded from
   model**, the theme used longest ago, never a second. An occasion word (halloween, birthday)
   is ignored, not grouped. Two same-idea pictures getting through means the table lacks a
   group: add one, do not shorten the window. `python3 tools/scene_memory.py` lists them.
+- **A household's own settings are a second FILE, laid over the committed one** (2026-12-04).
+  A one-off picture of a real visit or a real evening out describes the household, so it goes
+  in gitignored `db/scene-settings.json`, never in `tools/scene-settings.json`, which is
+  published. `tools/scene_settings.py` is the only loader: a matching id REPLACES the
+  committed row, a new id is added, and a broken private file refuses rather than quietly
+  drawing the public row. The file exists only on this machine and is not in the wall backup.
+  `python3 tools/scene_settings.py` lists what is laid over; `npm run verify:settings`.
 - **`--style` forces a style and BECOMES PART OF THE ID.** `--setting X --style photoreal` is
   how the same place gets drawn two ways in one week; without the id carrying it, the second run
   overwrites the first candidate's files in the volume. Every axis a person pins by hand is in

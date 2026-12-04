@@ -36,8 +36,10 @@ import json
 import pathlib
 import random
 
+import scene_settings
+
 HERE = pathlib.Path(__file__).resolve().parent
-SETTINGS = json.loads((HERE / "scene-settings.json").read_text(encoding="utf-8"))["settings"]
+SETTINGS = scene_settings.load()
 
 
 def eligible(setting: dict) -> list[dict]:

@@ -74,7 +74,10 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
 STYLES = json.loads((HERE / "scene-styles.json").read_text())["styles"]
-SETTINGS = json.loads((HERE / "scene-settings.json").read_text())["settings"]
+sys.path.insert(0, str(HERE))
+import scene_settings  # noqa: E402  (the committed table plus the household's own)
+
+SETTINGS = scene_settings.load()
 ALL_SETTINGS = list(SETTINGS)
 COMPOSITIONS = json.loads((HERE / "scene-compositions.json").read_text())["compositions"]
 ALL_COMPOSITIONS = list(COMPOSITIONS)

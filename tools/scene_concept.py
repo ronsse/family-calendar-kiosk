@@ -54,6 +54,7 @@ sys.path.insert(0, str(HERE))
 import prompt_guard  # noqa: E402
 import scene_director  # noqa: E402
 import scene_memory  # noqa: E402
+import scene_settings  # noqa: E402
 from scene_cast import cast_fits  # noqa: E402
 
 PROMPT_VERSION = 1
@@ -505,7 +506,7 @@ def sample(count: int, tiny: int, out_path: str | None) -> int:
         print(f"sample: the wall could not be read ({err}); no themes, no recents", file=sys.stderr)
         hist = []
     declared = {**scene_director.invented_places(), **invented_places()}
-    settings = json.loads((HERE / "scene-settings.json").read_text())["settings"]
+    settings = scene_settings.load()
     known = [s["id"] for s in settings] + list(declared)
     table = scene_memory.load_themes()
     used = dict(scene_memory.used_themes(hist, known, table, monday, declared))

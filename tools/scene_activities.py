@@ -33,7 +33,6 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ACTIVITIES_PATH = HERE / "scene-activities.json"
-SETTINGS_PATH = HERE / "scene-settings.json"
 
 SEASON_OF_MONTH = {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "spring",
                    5: "spring", 6: "summer", 7: "summer", 8: "summer", 9: "autumn",
@@ -157,7 +156,8 @@ def check(settings: list[dict] | None = None, table: dict | None = None,
     returned for the caller to print; everything structural still refuses."""
     table = table if table is not None else load()
     if settings is None:
-        settings = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))["settings"]
+        import scene_settings
+        settings = scene_settings.load()
     found = structural_problems(table, settings)
     kinds = kind_problems(table, settings, children)
     if not written:
