@@ -54,8 +54,17 @@ fi
 state="$(wlopm 2>/dev/null)" || { echo "screen-power: wlopm failed to read output state"; exit 1; }
 # Every output that is not in the wanted state; usually zero lines, so usually nothing happens.
 wrong="$(awk -v w="$want" '$2 != w { print $1 }' <<<"$state")"
-[ -z "$wrong" ] && exit 0
 
 for out in $wrong; do
   wlopm "--$want" "$out" && echo "screen-power: $out -> $want at $NOW (window $ON_AT-$OFF_AT$([ -e "$WAKE" ] && echo ', touch-wake'))"
 done
+
+# A kiosk started in the dark is a window, not a fullscreen wall (kiosk-run.sh leaves the
+# note and explains why). Restart it once the screen is really on. Checked on every run, not
+# only on the run that lit the screen, so a restart that failed is tried again next minute;
+# kiosk-run.sh clears the note itself when it starts with the screen on.
+DARK_START="$XDG_RUNTIME_DIR/kiosk-started-dark"
+if [[ "$want" = on && -e "$DARK_START" ]] && ! wlopm 2>/dev/null | awk '$2 == "off" { found = 1 } END { exit !found }'; then
+  echo "screen-power: the kiosk was started while the screen was off; restarting it so it is fullscreen"
+  systemctl --user restart kiosk.service
+fi

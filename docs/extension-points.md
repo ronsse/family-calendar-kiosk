@@ -313,17 +313,25 @@ env $(cat ~/.config/scene-keys.env) python3 tools/scene-week.py
 `tools/scene-week.py` reads them through `household_config.load_or_defaults()`:
 
 - **Allowlists.** `scenes.styles`, `scenes.settings` and `scenes.premises` narrow the taste
-  tables (`apply_preferences`, tools/scene-week.py:264). `null` means the whole table. An
+  tables (`apply_preferences`, tools/scene-week.py:336). `null` means the whole table. An
   unknown id exits 2. An id forced by hand (`--style`, `--setting`, `--premise`) is never
   second-guessed.
 - **Table checks run after the allowlists.** `check_tables` then runs against the narrowed
   tables, so an allowlist that leaves a season with nothing to draw is refused (exit 2) before
   any spend.
 - **The budget.** `scenes.weeklyBudgetUsd` caps spend through `budget()`
-  (tools/scene-week.py:298):
+  (tools/scene-week.py:370):
   - Spend is read from the fal ledger over the last seven days
-    (`fal_api.spent_since`, tools/fal_api.py:169).
+    (`fal_api.spent_since`, tools/fal_api.py:186).
   - The projection is each candidate's model price twice plus two vision passes per candidate.
+    The vision term is zero when the finder is not fal.
+- **The finder's door.** `scenes.finder` is `null` (follow the image provider), `"fal"`,
+  `"nous"` or `"claude"` (`finder_for`, tools/scene-week.py:114). `"claude"` runs the `claude`
+  command under the host's login through `tools/claude_vision.py`. A new door needs three
+  things: a branch in `ask_images` in `tools/scene-regions.py`, a translation of the box
+  convention if the model does not answer in Gemini's `[ymin, xmin, ymax, xmax]` on 0-1000
+  (`claude_prompt` and `claude_answer` are the worked example), and a measurement against
+  accepted pictures before it becomes anyone's default ([scenes.md](scenes.md) §4).
   - Spend plus projection over the cap exits **3**, which the timer does not retry.
   - A cap with a provider other than fal is refused, because only fal calls are ledgered.
   - The dry run prints a `budget  :` line.
@@ -349,10 +357,10 @@ projection pass fifty cents. Use `python3 tools/fal_api.py` to print the ledger 
   per provider: `generate_fal` (tools/gen-scene.py:876) and `generate_nvidia`
   (tools/gen-scene.py:284). An unknown provider exits.
 - **The fal door.** fal is the only provider that is metered and allowlisted:
-  - `MODELS` (tools/fal_api.py:55) is the allowlist, with each model's price and the style
+  - `MODELS` (tools/fal_api.py:57) is the allowlist, with each model's price and the style
     families it may draw;
-  - `DEFAULT_FOR_FAMILY` (tools/fal_api.py:99) picks the default model for a family;
-  - `generate` (tools/fal_api.py:197) appends every paid call to `db/fal-ledger.jsonl`.
+  - `DEFAULT_FOR_FAMILY` (tools/fal_api.py:122) picks the default model for a family;
+  - `generate` (tools/fal_api.py:234) appends every paid call to `db/fal-ledger.jsonl`.
 - **Every attachment.** Every attachment, on any provider, passes `enforce_references`
   (tools/prompt_guard.py:318). It refuses anything that is not committed house art under
   `assets/`. NVIDIA takes no attachments at all.

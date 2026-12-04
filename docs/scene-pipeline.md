@@ -10,6 +10,10 @@
 > finder. §4's "hand-measured regions" and the Nous prices below are historical; the finder
 > runs on fal at $0.003 a pass and fits tap targets rather than refusing over padding. What
 > was measured and why: `docs/scene-prompting-review.md`.
+>
+> **Finder update, 2026-11-13:** fal's vision endpoint bills $0.01 a request, not $0.003, and
+> is marked deprecated. The finder has a second door, the `claude` command under the host's
+> own login (`scenes.finder: "claude"`), measured on 50 pictures in `docs/scenes.md` §4.
 
 **Plan, 2026-09-02.** Requested: backgrounds that keep the same three children across every
 picture, vary the *artistic* style between pictures, rotate weekly, and let the coming weekend's
@@ -252,8 +256,9 @@ the Wednesday run is `2026-W43b` and looks at Wednesday..Saturday. Each brief is
 picture is actually on the wall, so the two never describe the same day. Each offers two candidates, so a week has four to choose from, and the
 ids carry the run (`2026w43b-…`). **Since 2026-10-28 the two candidates of a run are two
 different pictures**, not one brief drawn by two models: each has its own setting, style,
-camera, seed, dog and activities, and ONE model (`{run}-{settingA}-gpt`, `{run}-{settingB}-nb2`;
-each style's family default, and on a tie the run's parity decides which brief keeps it). The
+camera, seed, dog and activities, and ONE model: its style's default, which since 2026-11-13 is
+GPT Image 2.5 for every family (`{run}-{settingA}-gpt25`, `{run}-{settingB}-gpt25`; before that
+the two were forced onto two models, `-gpt` and `-nb2`). The
 household's report was *"two pictures a run, and they are the same picture twice"*; the
 model comparison settled on 2026-09-12 had served its purpose. A forced `--setting`, and a
 frozen decision from before the change, still draw one brief by two models. Each run freezes its own brief in `db/scene-context/`.
@@ -270,21 +275,62 @@ is an id from the household's own tables, except a `"manual": true` setting
 (`halloween-book-fair`, `halloween-party`, `swim-pool`: this year's costumes, or swimwear),
 which it never sees and only `--setting` draws. Until 2026-10-28 those shared `"season": []`
 with the occasions and were offered as "for an occasion", so anything festive on the calendar
-drew the same hand-authored picture again. The answer is validated like the activity
-writer's (§2.5): word counts, no quotes, no signs or lettering, no names, the prompt guard,
-wardrobe that keeps every face visible, tags from the closed place vocabulary. Each picture is checked on its own, then the pair: two
+drew the same hand-authored picture again. The answer is checked in code, and since 2026-11-12 the check is deliberately loose (the
+household's ruling: the only content ban is swearing). What is still refused in an invented
+place: a swear word, a person's name, anything `prompt_guard` refuses, and text far outside
+the word bounds (setting 8–120 words, crowd 4–100, wardrobe 2–60). What is MENDED instead of
+refused (`repair()`, each mend printed and logged): place tags outside the closed vocabulary
+are dropped and, if none is left, read off the place's own words; an unknown camera is drawn;
+a missing reason is filled in. Signs, banners, quoted words, photographs, swimming and face
+gear in a wardrobe are no longer the director's business; the generator's own prompt still
+says every face stays visible. Before that date `signs`, `banners`, `photos` and an unlisted
+tag were each a refusal, and between them they sent 2026-W46 and 2026-W46b to the rotation.
+Each picture is checked on its own, then the pair: two
 different places, two different styles while two non-recent styles exist, and at least one
 INVENTED place (the prompt asks for a new place at least every other picture, and to reach
 for the catalog only when a row fits this week's event exactly). Around a holiday WEEK
 (Halloween Oct 24–31, the week up to Thanksgiving, Christmas Dec 18–25, New Year) and on an
 autumn snow forecast the brief adds "invent a place for it". `plain` is limited to two runs
 running only when `scenes.premises` offers more than `plain`. A refusal is
-retried once with the reasons quoted back; a second refusal, or no answer at all, falls back
-to the rotation, and nothing is frozen, so the next run asks again. The rotation is no longer
+retried with the reasons quoted back, up to four attempts (`ATTEMPTS`); a fourth refusal, or
+no answer at all, falls back to the rotation, and nothing is frozen, so the next run asks
+again. Every attempt is appended to `db/scene-director/log/<run>.jsonl` with the request, the
+raw answer, the mends, the reasons and the outcome, and the rotation's picks are the last
+line when it had to step in; `python3 tools/scene_director.py --log [run]` reads it back. The rotation is no longer
 blind to the wall: it skips the six most recent settings (`scene_memory.recent_settings`), and
 its second picture is the next in-season setting that is neither the first nor recent, so a
 failed director still yields two different pictures. A valid decision is frozen
 in `db/scene-director/<run>.json`, so a retry of the same run draws the same picture.
+
+**Theme memory** (2026-11-12, `tools/scene-themes.json`, `scene_memory.used_themes`). A setting
+is a PLACE; a theme is the KIND of place. The six-recent rule compares ids, so a library, a
+Halloween book fair and a book fair were three different places and the household paid for one
+idea three times. Every picture the wall has had in the last `days` (120, counted from the last
+time it was drawn or chosen on the panel; retired pictures count) now takes its theme, and the
+theme is refused, not the id:
+
+- **What a theme is.** A group in the table when any of the group's words is in the place's
+  label (`books`: book, library, bookshop, story…); otherwise the label itself, minus the
+  `ignore` words (`rainy-market-street` is `market`). A catalog setting's label is its id, or
+  its `places` entry when the id misleads; `null` there exempts an occasion (a birthday comes
+  round for each child). An occasion word is ignored rather than grouped: a pumpkin patch and a
+  costume party are both Halloween and are not one picture.
+- **An invented place** declares a `theme` in the director's answer (two words at most, frozen
+  with the decision; missing or unusable is mended from the id, never refused). It is held to
+  three readings at once: the declared theme, the words of its id, and its description, where
+  two different words of one group are enough. So `cloud-library` is `books` AND `sky`.
+- **The director** is not shown a catalog place whose theme is taken, is shown the taken themes
+  with the pictures that used them, and is refused, with that list quoted back, for choosing or
+  inventing into one. A pair in one theme is refused too.
+- **The rotation** steps past theme-taken settings before the six-recent ones. When every
+  in-season setting's theme is taken it takes the one used longest ago and the run buys ONE
+  picture on ONE model: a repeat is not worth paying for twice. The second picture never takes
+  a stale theme. A forced `--setting` is never second-guessed.
+- **Tuning.** A false refusal costs a $0.002 re-ask; a missed repeat costs a paid picture, so
+  the table leans toward refusing. Add a group the day two pictures that are one idea get
+  through. `python3 tools/scene_memory.py` prints the themes taken with their dates; the dry
+  run prints the same line. If the wall cannot be read nothing is held back, and the dry run
+  says so. `npm run verify:styles`, `npm run verify:director`.
 `scenes.director: "rotation"` turns it off; `--setting` and `--no-director` bypass it per run.
 A dry run does not ask unless `--ask-director` is passed.
 

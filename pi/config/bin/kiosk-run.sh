@@ -21,6 +21,19 @@ if [ -z "$CHROMIUM" ]; then
   exit 1
 fi
 
+# A browser started while the panel is dark comes up WINDOWED and stays that way. labwc has
+# no usable output to fullscreen it on ("view has no output, not centering"), and when the
+# screen returns the view has no placement to restore, so --kiosk is never honoured. The
+# watchdog restarted the kiosk at 03:00 on 2026-11-19 and the wall spent the day in a window.
+# Leave a note; screen-power.sh restarts the kiosk once, the moment the screen is next on.
+DARK_START="${XDG_RUNTIME_DIR:-/tmp}/kiosk-started-dark"
+if WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}" wlopm 2>/dev/null | awk '$2 == "off" { found = 1 } END { exit !found }'; then
+  : > "$DARK_START"
+  echo "kiosk: started with the screen off; screen-power will restart it when the screen is on"
+else
+  rm -f "$DARK_START"
+fi
+
 # --remote-debugging-port is the liveness probe's only genuine signal (see
 # kiosk-liveness.sh). The bind is loopback — VERIFIED on this Pi's Chromium 151
 # (`ss -ltn` showed 127.0.0.1, never *). --remote-debugging-address is passed as

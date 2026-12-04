@@ -220,6 +220,12 @@ test('a picture is named for a person, not for the file system', () => {
     title: 'Harvest fair',
     detail: 'Week 37 · GPT',
   });
+  // The default model since 2026-11-13, on a Wednesday run: neither the `b` nor the `25` may
+  // fall through to the raw id, which is what both did before.
+  assert.deepEqual(sceneLabel({ id: '2026w46b-treehouse-village-gpt25', source: 'generated' }), {
+    title: 'Treehouse village',
+    detail: 'Week 46 · GPT 2.5',
+  });
   assert.deepEqual(sceneLabel({ id: '2026w05-beach', source: 'generated' }), {
     title: 'Beach',
     detail: 'Week 5',

@@ -91,27 +91,47 @@ MODELS = {
             "image_size": {"width": 1920, "height": 1080},
         },
     },
+    # THE DEFAULT since 2026-11-13: OpenAI's successor to gpt-image-2, "Flare", the default of its
+    # two variants. It was on trial for one run (two briefs, each also drawn by the model it
+    # replaced), held the cast in both, and the household chose it. That is a household ruling on
+    # two pictures and NOT the cast probe the four above went through, and it has never drawn an
+    # `anime` or a `render` style: the finder and the approver stand between a picture and the
+    # wall, as they always did. The price is fal's table for a high-quality 1920x1080 edit
+    # ($0.048 with one reference) plus two more portraits; it is an estimate, not a bill.
+    #
+    # A NEW model goes in with `"trial": True`, which keeps it out of `allowed_for`: the timer
+    # never chooses it and only a person naming it (`scene-week.py --model`) draws on it.
+    "openai/gpt-image-2.5/flare/edit": {
+        "price": 0.065,
+        "styles": ("illustration", "anime", "render"),
+        "note": "the default; held the cast on both trial briefs; about 25 s a picture",
+        "body": lambda prompt, refs: {
+            "prompt": prompt, "image_urls": refs,
+            "image_size": {"width": 1920, "height": 1080}, "quality": "high",
+        },
+    },
 }
 
-# Which model draws which style FAMILY when the style row does not pin one. gpt-image-2 is the
-# cheapest model that holds the cast and had the best cartoon layouts in the probe; the Gemini
-# image models held the cast in every style and are the choice where the picture has to leave
-# the avatars' cartoon manner altogether. scene-week.py offers one candidate from the default
-# and one from the next allowed model.
+# Which model draws which style FAMILY when the style row does not pin one. GPT Image 2.5 draws
+# all three since 2026-11-13 (household ruling, above). Before that `illustration` was
+# gpt-image-2, the cheapest model that held the cast, and `anime` and `render` were
+# nano-banana-2, the one that leaves the avatars' cartoon manner most willingly; both are still
+# in MODELS, so going back is this table, or one style row's own `model`, and nothing else.
+# A run's two pictures are each drawn on their style's default; a single brief offered twice
+# (a forced `--setting`) takes the default and the next allowed model.
 DEFAULT_FOR_FAMILY = {
-    "illustration": "openai/gpt-image-2/edit",
-    "anime": "fal-ai/nano-banana-2/edit",
-    # `render` (2026-09-20) is the 3D family. Gemini by default for the same reason as anime:
-    # it is the one that leaves the avatars' cartoon manner most willingly, and a clay puppet
-    # or a paper figure is about as far from a flat colouring-book portrait as this wall goes.
-    "render": "fal-ai/nano-banana-2/edit",
+    "illustration": "openai/gpt-image-2.5/flare/edit",
+    "anime": "openai/gpt-image-2.5/flare/edit",
+    "render": "openai/gpt-image-2.5/flare/edit",
 }
 
 
 def allowed_for(family: str) -> list[str]:
-    """The measured-safe models for a family, default first."""
+    """The measured-safe models for a family, default first. A model on trial is never here:
+    it is drawn only when a person names it."""
     first = DEFAULT_FOR_FAMILY.get(family, DEFAULT_FOR_FAMILY["illustration"])
-    rest = [m for m, spec in MODELS.items() if family in spec["styles"] and m != first]
+    rest = [m for m, spec in MODELS.items()
+            if family in spec["styles"] and m != first and not spec.get("trial")]
     return [first] + rest
 
 

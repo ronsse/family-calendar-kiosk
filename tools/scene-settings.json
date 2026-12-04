@@ -384,6 +384,97 @@
       "tags": [
         "travel"
       ]
+    },
+    {
+      "id": "cloud-sky",
+      "_comment": "Asked for 2026-11-08 as a one-off: the three children up in the clouds, one in a ballet costume twirling, one in a gymnastics costume tumbling, the youngest riding a dirt bike, with dragons, birds, a rainbow and aeroplanes. Manual: draw it by --setting with --no-context. Meadow is the nearest place in the closed vocabulary to a cloud top you can stand on. No helmet on the rider (every face fully visible), and the cartwheel is a right-way-up landing because the finder refuses upside-down poses. No leotards: the finder's clothed check wants a top AND bottoms and refused both girls in leotards on the first draw, so each costume is drawn as separate pieces.",
+      "season": [],
+      "manual": true,
+      "setting": "high up in the sky on top of huge soft white clouds, their tops wide, flat and springy like a field of snow-white hills to stand and play on, a bright clear blue sky all around, an enormous rainbow arching right across the picture from one cloud to another, a warm golden sun, friendly colourful dragons with small smiling faces gliding and looping between the clouds; cheerful and dreamy, never frightening",
+      "crowd": "a little red biplane trailing a long fluttering ribbon, a silver passenger jet far off drawing a thin white line across the sky, a striped hot-air balloon with grown-ups waving from its basket, a gold dragon and a purple dragon swooping past with wings spread wide, flocks of birds flying in V shapes and little songbirds darting between the clouds, a paper aeroplane drifting by, a few twinkling sparkles where the rainbow meets the cloud",
+      "tags": [
+        "meadow"
+      ],
+      "wardrobe": "Child 1 is a ballerina — a pink long-sleeved ballet wrap top, a soft layered pink tutu skirt worn over full-length pink leggings, and pink ballet slippers, her own hair exactly as it always is. Child 2 is a gymnast — a sparkly purple-and-teal long-sleeved T-shirt tucked into matching full-length teal leggings, her own hair exactly as it always is. Child 3 is a dirt-bike rider — a bright red-and-black motocross jersey, padded riding trousers and chunky riding boots; no helmet and no goggles, his whole face showing."
+    },
+    {
+      "id": "thanksgiving-romp",
+      "_comment": "Asked for 2026-11-20 as a one-off: a very busy seek-and-find Thanksgiving picture from above, with family flying in from the far north, people sledding on leaves and skiing on dirt, trucks, and turkeys everywhere doing silly things. Manual and season []: draw it by --setting with --premise busy-town. Describe, never name. No lettering anywhere: a turkey may wave a flag but never hold a sign.",
+      "season": [],
+      "manual": true,
+      "setting": "a huge Thanksgiving get-together seen from high above, spread across a farmyard, a harvested field and a low bare hill on a bright late-autumn afternoon: deep drifts and raked heaps of red, orange and gold leaves everywhere, a big red barn, a farmhouse with smoke from the chimney, a very long outdoor table laid for a feast with pies, bread, corn and bowls, split-rail fences, stacked pumpkins and hay bales, a dirt track looping through it all, a small red-and-white bush plane on skis that has just slid to a stop in a long furrow of leaves with its door open, and a few more small planes circling in the pale blue sky",
+      "crowd": "turkeys everywhere, dozens of them, each up to something: a turkey in pilot goggles and a scarf sitting on the plane's wing, a turkey in a chef's hat carrying a pie away, a turkey in a tutu, a turkey in ski goggles on tiny skis, a turkey wearing a cape, a turkey in a football helmet running with the ball, a turkey in a cowboy hat riding in the back of a pickup, a turkey directing traffic with a whistle, a conga line of turkeys in woolly hats, a turkey under the feast table helping itself to bread rolls; people in bobble hats chasing turkeys and, right beside them, turkeys chasing people round and round a haystack; a little parade of three turkeys trotting in a line after the one dog in the picture, wherever he goes; visitors in thick parkas, fur-trimmed hoods and snow goggles climbing out of the ski plane with skis, snowshoes and a cooler of fish; people skiing down the bare dirt hill on real skis with ski poles, puffs of dust behind them; people on sledges and toboggans whooshing down enormous leaf piles and vanishing into them with only boots sticking out; someone on a snowmobile churning through leaves; old pickup trucks loaded with pumpkins, firewood and one with a sofa full of grandparents in the back; a tractor pulling a hay wagon of waving children in hats; a touch-football game where the ball is stuck in a tree; a grown-up in an apron carrying a tower of pies that is just starting to lean; a leaf-blower blowing somebody's hat off; a scarecrow that a turkey has dressed up as; someone asleep in a wheelbarrow of leaves; a long queue for cider with a turkey standing in it; a kite shaped like a pie; a cat on the barn roof watching everything",
+      "tags": [
+        "park",
+        "meadow"
+      ]
+    },
+    {
+      "id": "feast-table-tiny",
+      "_comment": "Asked for 2026-11-25 for Thanksgiving Day, one of five ideas drawn the same night. Manual and season []: draw it by --setting. Describe, never name. No lettering anywhere. Drawn with premise plain, NOT tiny: that premise brings grass blades and beetles, and this one is a tablecloth.",
+      "season": [],
+      "manual": true,
+      "setting": "the top of a long Thanksgiving dinner table, seen from down on the tablecloth itself, as if the viewer and everyone in the picture were no taller than a salt shaker: a mashed-potato mountain with a lake of melted butter in its crater, a gravy boat as big as a real boat afloat on a pool of brown gravy, a towering golden roast with drumsticks like cliffs, a wall of dinner rolls, a pumpkin pie with one slice cut out so the gap is a long ramp, a wobbling red cranberry jelly, corn cobs stacked like logs, candlesticks as tall as lighthouses, glasses like glass towers, forks and spoons laid as bridges and ladders, autumn leaves and little pumpkins down the middle; warm candlelight, and far behind, soft and out of focus, the backs of chairs and a window",
+      "crowd": "tiny people of the same small size all over the table: a red-and-white bush plane on skis that has landed on the stick of butter in the butter dish, with visitors in parkas and fur hoods climbing out carrying skis and a cooler; someone skiing down the mashed potato; a crew rowing the gravy boat with teaspoons; climbers roped together going up the roast; a tiny digger shovelling peas and a tiny pickup truck carrying a single cranberry; someone fast asleep in a serving spoon; a queue waiting to slide down the pie; three tiny turkeys in woolly hats sneaking off under a napkin tent with a whole dinner roll; a mouse in a waistcoat carrying a wedge of cheese",
+      "tags": [
+        "indoor"
+      ]
+    },
+    {
+      "id": "thanksgiving-house",
+      "_comment": "Asked for 2026-11-25 for Thanksgiving Day, one of five ideas drawn the same night. Manual and season []: draw it by --setting. Describe, never name. No lettering anywhere. Drawn with --premise cutaway; the setting is what stands round the building.",
+      "season": [],
+      "manual": true,
+      "setting": "a leafy street on a crisp late-autumn afternoon, bare trees, leaves blowing along the pavement, pumpkins on the steps, a pickup truck pulling up with pies on the seat and, parked on the front lawn, a small red-and-white bush plane on skis",
+      "crowd": "a kitchen in happy chaos, pots boiling over and a grandmother basting an enormous roast; a dining room where a long table is being laid beside a leaning tower of pies; a turkey wearing a false moustache and spectacles hiding in the attic among the trunks, and another turkey reading in the bathtub; a bed heaped with coats and somebody asleep under them; a grandfather asleep in an armchair; relatives in parkas and fur hoods at the front door with skis, snowshoes and a cooler; somebody carrying far too many chairs up the stairs; a raccoon in the pantry; a cat on the roof beside the chimney; a low children's table laid in the cellar with paper crowns",
+      "tags": [
+        "town"
+      ]
+    },
+    {
+      "id": "turkey-hosts",
+      "_comment": "Asked for 2026-11-25 for Thanksgiving Day, one of five ideas drawn the same night. Manual and season []: draw it by --setting. Describe, never name. No lettering anywhere. The joke is the reversal: the turkeys give the dinner and the family are the guests.",
+      "season": [],
+      "manual": true,
+      "setting": "a clearing in a golden late-autumn wood where the turkeys are giving the Thanksgiving dinner: a long table made of a plank on logs with tree-stump stools, lanterns hung in the branches, garlands of red and yellow leaves, an enormous pumpkin pie in the middle, acorn cups, heaps of corn and squash, a little cookfire with a curl of smoke, low warm afternoon light",
+      "crowd": "a dozen turkeys as proud hosts, every one dressed differently: one in a chef's hat cutting the giant pie, one in a bow tie pouring cider from a jug, one in an apron carrying a wobbling tower of bread rolls, one in spectacles fussing over where everybody sits, a turkey band with a fiddle and a banjo, a turkey raising an acorn cup in a toast; squirrel waiters with trays; a raccoon sneaking a roll off the end of the table; a deer peeping from the trees; and at the far end, guests in parkas and fur hoods with their skis leaned against a tree",
+      "tags": [
+        "forest"
+      ]
+    },
+    {
+      "id": "balloon-parade",
+      "_comment": "Asked for 2026-11-25 for Thanksgiving Day, one of five ideas drawn the same night. Manual and season []: draw it by --setting. Describe, never name. No lettering anywhere. Drawn with --premise parade.",
+      "season": [],
+      "manual": true,
+      "setting": "a wide town street of brick shopfronts with plain striped awnings on a bright, cold Thanksgiving morning, bare trees, leaves and confetti blowing; and floating over the whole parade on long ropes, enormous parade balloons: a huge round turkey, a slice of pumpkin pie, an ear of corn, an acorn and a big cheerful dog",
+      "crowd": "rope handlers in woolly hats being lifted off their toes by the balloons; a float built like a red-and-white bush plane on skis with people in parkas and fur hoods waving from it; a float that is one giant pumpkin; a band of turkeys in tall plumed hats playing drums and horns; a turkey on stilts; people throwing leaves like confetti",
+      "tags": [
+        "town"
+      ]
+    },
+    {
+      "id": "feast-land",
+      "_comment": "Asked for 2026-11-25 for Thanksgiving Day, one of five ideas drawn the same night. Manual and season []: draw it by --setting. Describe, never name. No lettering anywhere. Drawn with --premise food-land.",
+      "season": [],
+      "manual": true,
+      "setting": "a wide rolling country made of a Thanksgiving feast, in late-autumn light: mashed-potato mountains with butter-yellow peaks, a slow brown gravy river with a gravy-boat ferry on it, a pumpkin-pie plateau topped with whipped-cream snow, a red cranberry-jelly lake, stuffing hills, corn-cob log cabins, dinner-roll boulders, green-bean woods, a sweet-potato field dotted with toasted marshmallow bales, and far off a roast as big and golden as a hill",
+      "crowd": "farmers bringing in the marshmallows on a biscuit tractor; the ferry crew poling the gravy boat; skiers coming down the whipped cream; a family in icing parkas unloading a wafer bush plane on skis; marzipan turkeys strutting about in little hats",
+      "tags": [
+        "meadow"
+      ]
+    },
+    {
+      "id": "hockey-night",
+      "_comment": "Asked for 2026-11-29 as a one-off, the morning after the family watched the home team beat the visitors 6-3 on a centre's hat trick. Manual and season []: draw it by --setting with --no-context and a --moment. Describe, never name: no team, player or person is named; the jerseys are described by colour and nothing carries a logo or lettering. The visiting cousin and uncle are written into the CROWD rather than passed as guests, because the guest clause puts visitors apart in other colours and the household asked for the cousin on the ice in the same jersey. The cousin is the goalie in a full mask ON PURPOSE: a blond boy in the youngest's jersey at his side is exactly the look-alike the finder refuses, and a hidden head is not one.",
+      "season": [],
+      "manual": true,
+      "setting": "the ice of a big indoor hockey arena, seen from down on the rink itself on a game night: gleaming white ice with its painted lines and circles, low white boards and tall clear glass round the edge, a goal net at each end, bright lights high above, and steep tiers of seats packed with cheering fans in deep burgundy and steel-blue jerseys rising up into the dark; and all over the ice, raining down from the stands and landing in heaps, dozens and dozens of caps and woolly hats that the fans have thrown after a hat trick",
+      "crowd": "fans on their feet throwing more caps over the glass, waving burgundy scarves and banging on the glass; a row of grown-up players in burgundy jerseys hugging along the far boards; on the visitors' bench, grown-up players in teal jerseys slumped with their heads in their hands, and someone in a big grey-and-teal shark costume sulking beside them; in front of the near net, a bigger blond boy as the goalie, crouched in full goalie gear with huge white leg pads, a big catching glove and a white goalie mask over his whole face, in the same burgundy jersey as the home team, flinging out a pad to try to stop a shot; and by the boards near the players' tunnel, where it absolutely should not be, a battered, filthy street hot-dog cart — dented steel crusted with old mustard, a torn and faded umbrella, a grimy steam tray — where a very tall blond man in a burgundy hockey jersey has worked his way through ten hot dogs, with a heap of empty wrappers at his feet, one more in each hand, and mayonnaise absolutely everywhere: smeared across his face and beard, dripping off his chin, splattered down his jersey, a giant squeeze bottle of mayonnaise in his fist",
+      "tags": [
+        "indoor"
+      ],
+      "wardrobe": "Child 1 wears a deep burgundy hockey jersey with steel-blue and white stripes on the sleeves and hem, warm leggings and white figure skates. Child 2 wears a white hockey jersey striped in burgundy and steel blue, cosy trousers and little hockey skates. Child 3 is in full hockey gear — a steel-blue hockey jersey striped in burgundy and white, padded hockey trousers, shin guards, chunky gloves and skates, holding a small stick; no helmet, his whole face and fringe showing."
     }
   ]
 }

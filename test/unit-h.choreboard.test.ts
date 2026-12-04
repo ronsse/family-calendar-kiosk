@@ -13,6 +13,7 @@ import {
   boardChores,
   choreProgress,
   hasKind,
+  isDogsOwn,
   isOverdue,
 } from '../web/src/views/logic/chores.ts';
 import type {
@@ -295,4 +296,23 @@ test('the board is ordered by due time, never by state, so a tapped card stays p
     'child-a', 'duty', at('12:00'),
   ).map((b) => b.chore.assignmentId);
   assert.deepEqual(after, ids);
+});
+
+// ---------------------------------------------------------------------------------------------
+// the dog's own asks — on his sheet, never on a child's board
+// ---------------------------------------------------------------------------------------------
+
+test("an unpaid pet extra is the dog's own and is not on a child's board", () => {
+  const fetch = chore({ assignmentId: 31, kind: 'extra', category: 'pet', points: 0 });
+  const brush = chore({ assignmentId: 32, kind: 'extra', category: 'pet', points: 4 });
+  const free = chore({ assignmentId: 33, kind: 'extra', category: 'tidy', points: 0 });
+  assert.equal(isDogsOwn(fetch), true);
+  assert.equal(isDogsOwn(brush), false, 'a pet extra that pays is work and stays');
+  assert.equal(isDogsOwn(free), false, 'only the dog has asks of his own');
+  assert.deepEqual(
+    boardChores([fetch, brush, free], 'child-a', 'extra', at('09:00')).map((b) => b.chore.assignmentId),
+    [32, 33],
+  );
+  assert.deepEqual(choreProgress([fetch, brush], 'child-a', 'extra', () => false), { done: 0, total: 1 });
+  assert.equal(hasKind([fetch], 'child-a', 'extra'), false, 'fetch alone does not make an extras board');
 });

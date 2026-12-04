@@ -38,12 +38,13 @@ dog.
 | `pets` | `[]` | at most one entry `{id, kind: "dog", name}`; `id` matches `^[a-z][a-z0-9-]{0,23}$`, `name` is 1–24 characters | the dog door: `snapshot.dog`, the pet sheet, the deed route | `pets` (JSON) |
 | `scenes.mode` | `generated` | `off`, `static` or `generated` | `off` means no picture at all; `static` and `off` make the Sunday timer a no-op | `scenes` (JSON) |
 | `scenes.provider` | `fal` | `fal`, `nvidia` or `nous` | which image service the scene tools call | `scenes` |
+| `scenes.finder` | `null` | `null`, `fal`, `nous` or `claude` | who looks at a drawn picture to find the children and refuse a bad one (`tools/scene-regions.py`). `null` follows the drawing provider: nous looks at what nous drew, fal at everything else. `claude` asks the `claude` CLI on the machine that runs the timer, on that machine's own Claude login, so the finder spends no fal credit; if the CLI cannot answer, the run fails before a picture is paid for | `scenes` |
 | `scenes.styles` | `null` | `null` or a list of ids | an allowlist over `tools/scene-styles.json`; `null` means every style | `scenes` |
 | `scenes.settings` | `null` | `null` or a list of ids | an allowlist over `tools/scene-settings.json`; `null` means every setting | `scenes` |
 | `scenes.premises` | `["plain"]` | a list of ids | what the timer may draw unattended | `scenes` |
 | `scenes.weeklyBudgetUsd` | `null` | `null` or a finite number ≥ 0 | a cap on fal spend over the last seven days (the ledger is summed on a rolling window); `null` means uncapped | `scenes` |
 | `scenes.activities` | `written` | `written` or `table` | what the children are doing in a scene: `written` asks a text model for a fresh, guardrailed set per scene (frozen in `db/scene-activities/`, table as fallback); `table` picks from `tools/scene-activities.json` only | `scenes` |
-| `scenes.director` | `ai` | `ai` or `rotation` | who picks each run's setting, style, camera and premise: `ai` asks a text model that reads the coming window's brief (weather, calendar, visitors) and freezes its choice in `db/scene-director/`, falling back to the rotation when it refuses twice or cannot be reached; `rotation` is the old week-number arithmetic | `scenes` |
+| `scenes.director` | `ai` | `ai` or `rotation` | who picks each run's setting, style, camera and premise: `ai` asks a text model that reads the coming window's brief (weather, calendar, visitors) and freezes its choice in `db/scene-director/`, falling back to the rotation when all four attempts are refused or cannot be reached; `rotation` is the old week-number arithmetic | `scenes` |
 | `scenes.shareTitles` | `false` | boolean | what the director is told about the calendar: `false` sends only category counts and "N grown-ups and M children visiting"; `true` also sends one-off event titles and visitors' descriptions (never names in the image prompt). Opt-in because titles are household data leaving the house | `scenes` |
 
 Notes on the table:

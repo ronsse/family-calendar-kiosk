@@ -22,15 +22,31 @@ The seed, the prompt digest and `--reuse-if-same` downstream are unchanged.
 
 WHAT IT MAY NOT DO, and every one of these is code, not a sentence in the request:
   - choose an id the household did not allow, a swimwear setting (an adult's choice only,
-    CLAUDE.md), or a style the wall showed in its last three pictures;
-  - describe a new setting containing a person's name, a quote, written words of any kind
-    (signs, banners, lettering — a scene rule describes what SHOULD be there, and every noun
-    may get drawn), a photograph, or a place tag outside the closed vocabulary;
+    CLAUDE.md), or a place or style the wall showed in its last few pictures;
+  - choose or invent a place whose THEME the wall has had in the last few months — a bookshop
+    after a library after a book fair (2026-11-12, `scene_memory` and tools/scene-themes.json);
+  - describe a new setting containing a person's name or a swear word;
   - send its request at all when prompt_guard finds a likeness, or a roster name while the
     household has not set `scenes.shareTitles` (titles are opt-in; counts are the default).
-An answer that breaks a rule is refused with the reasons quoted back, once. A second refusal,
-or a model that cannot be reached, falls back to the rotation, which is what ran before this
-existed — the fallback is a worse picture, never no picture.
+That list was three times as long until 2026-11-12. Signs, banners, lettering, quotations,
+photographs, swimming, hoods and helmets, tight word counts and a closed tag list were all
+refusals, and on 2026-11-08 and 2026-11-11 they threw away every answer the director gave
+("signs", "banners", "photos", a tag outside the list), so both runs fell back to the rotation
+and the wall got a harvest market and a library it had already had. The household's ruling:
+"curse words should not make it into kids pictures but otherwise I don't care … my kids live in
+the real world not a padded room." What is not worth a refusal is MENDED instead (`repair`: an
+unlisted tag, an unknown camera, a missing reason).
+
+An answer that breaks a rule is refused with the reasons quoted back, and asked for again, up
+to ATTEMPTS times. After that, or when the model cannot be reached, the run falls back to the
+rotation, which is what ran before this existed.
+
+EVERY ATTEMPT IS KEPT. db/scene-director/log/<run>.jsonl holds the request, the raw answer,
+what was mended and why it was refused, one line per attempt, so the rules can be tuned from
+what the director actually said rather than from a one-line reason in the journal:
+
+    python3 tools/scene_director.py --log            # the latest run, readable
+    python3 tools/scene_director.py --log 2026-W47b
 """
 from __future__ import annotations
 
@@ -50,26 +66,38 @@ sys.path.insert(0, str(HERE))
 import prompt_guard  # noqa: E402
 import scene_memory  # noqa: E402
 
-PROMPT_VERSION = 4   # 4 (2026-10-28): invent at least every other run; TWO different pictures
+PROMPT_VERSION = 6   # 6 (2026-11-12): themes — the wall's are listed, a new place names its own
+                     # 5 (2026-11-12): looser — any place real or imagined, closest tags, no word bans
+                     # 4 (2026-10-28): invent at least every other run; TWO different pictures
                      # 3 (2026-10-28): manual settings leave the list; a recent setting is refused
                      # 2 (2026-10-18): the dog's mood is the director's to choose too
 MODEL = "google/gemini-2.5-flash"
 RECENT_SETTINGS = scene_memory.RECENT_SETTINGS
 SHORTLIST = 3
+ATTEMPTS = 4         # was 2 until 2026-11-12; an attempt is ~$0.002 and a fallback is a repeat
 ID_RE = re.compile(r"^[a-z][a-z0-9-]{2,32}$")
 
 SYSTEM = ("You are the art director for a picture that hangs on a family's kitchen wall for a "
           "few days. Three young children find themselves in it and tap themselves, so it must "
           "be a clear, happy scene. You answer with one JSON object and nothing else.")
 
-# Never in a setting the director writes. Lettering because a model draws it badly and a child
-# cannot read it; a photograph because the household removed photoreal (CLAUDE.md, 2026-09-18);
-# swimwear because it is forced-only. Whole words, case-insensitive.
-FORBIDDEN = re.compile(
-    r"\b(?:signs?|signage|banners?|labels?|lettering|letters|words?|writing|written|text|"
-    r"posters?|captions?|logos?|brand(?:ed|s)?|titles?|happy birthday|named?|"
-    r"photo(?:graph)?s?|photoreal(?:istic)?|realistic|"
-    r"swim(?:ming|suits?|wear)?|bikinis?|trunks)\b", re.IGNORECASE)
+# The one thing never in a setting the director writes (the household's ruling, 2026-11-12).
+# Whole words, case-insensitive. Until then this list also held signs, banners, labels, letters,
+# words, text, posters, titles, photos, "realistic" and swimming.
+PROFANITY = re.compile(
+    r"\b(?:fuck\w*|motherfuck\w*|shit\w*|bullshit|bitch\w*|bastards?|cunts?|"
+    r"(?:ass|arse)holes?|jackass(?:es)?|dumbass(?:es)?|dickheads?|cocksuckers?|piss\w*|"
+    r"(?:god)?damn\w*|crap(?:py)?|sluts?|whores?|wank\w*|twats?)\b", re.IGNORECASE)
+
+# Word counts are a sanity bound, not a style rule: (fewest, most) per field.
+WORDS = {"setting": (8, 120), "crowd": (4, 100), "wardrobe": (2, 60)}
+
+# A place that fits no listed tag and whose words name none: indoors if it reads as a room.
+INSIDE = re.compile(r"\b(?:inside|indoors?|room|hall|museum|library|workshop|kitchen|"
+                    r"theat(?:re|er)|aquarium|greenhouse)\b", re.IGNORECASE)
+FACE_GEAR = re.compile(r"\b(?:hoods?|masks?|helmets?|visors?|balaclavas?)\b", re.IGNORECASE)
+# A theme is the KIND of place in a word or four: "zoo", "bakery", "hot air balloons".
+THEME_RE = re.compile(r"^[A-Za-z][A-Za-z' -]{1,39}$")
 
 
 def directory() -> pathlib.Path:
@@ -88,11 +116,95 @@ def load_frozen(path: pathlib.Path) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def invented_places(where: pathlib.Path | None = None) -> dict[str, str | None]:
+    """Every place a director has invented, read back from the frozen decisions: id -> the
+    theme it was given (None before 2026-11-12, when a place had no theme but its name). This
+    is how a later run knows `paper-nook` was a bookshop."""
+    out: dict[str, str | None] = {}
+    for path in sorted((where or directory()).glob("*.json")):
+        try:
+            frozen = load_frozen(path) or {}
+        except ValueError:
+            continue
+        for d in decisions(frozen):
+            place = d.get("setting") if isinstance(d, dict) else None
+            if isinstance(place, dict) and place.get("invented") and place.get("id"):
+                out[place["id"]] = place.get("theme")
+    return out
+
+
+def setting_themes(setting: dict, table: dict) -> set[str]:
+    """What a setting entry is compared by. A catalog place has the theme its id (or the
+    table) gives it. An invented one is held to everything it says about itself: the theme the
+    director named, its id, and a description that reads as one of the table's groups."""
+    if not setting.get("invented"):
+        return scene_memory.theme_keys(scene_memory.theme_label(setting["id"], table), table)
+    said = setting.get("setting") if isinstance(setting.get("setting"), str) else ""
+    return (scene_memory.theme_keys(setting.get("theme"), table)
+            | scene_memory.theme_keys(str(setting.get("id") or "").replace("-", " "), table)
+            | scene_memory.text_themes(said, table))
+
+
 def _freeze(path: pathlib.Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(path)
+
+
+def record(run: str, entry: dict, where: pathlib.Path | None = None, log=sys.stderr) -> None:
+    """Append one line to the run's attempt log, db/scene-director/log/<run>.jsonl.
+
+    Until 2026-11-12 a refused answer left one line in the journal — the reason, never the
+    answer — so nobody could say which tag the director had tried or what place it had in mind.
+    Never raises: a full disk must not cost the run its picture."""
+    try:
+        path = (where or directory()) / "log" / f"{run}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        line = {"at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                "run": run, **entry}
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(line, ensure_ascii=False) + "\n")
+    except OSError as err:
+        print(f"director: could not write the attempt log ({err})", file=log)
+
+
+def show_log(run: str | None = None, where: pathlib.Path | None = None) -> int:
+    """Print a run's attempts the way a person tunes from them: each idea, then its fate."""
+    logs = sorted(((where or directory()) / "log").glob("*.jsonl"), key=lambda q: q.stat().st_mtime)
+    path = next((q for q in logs if q.stem == run), None) if run else (logs[-1] if logs else None)
+    if path is None:
+        print("no attempt log" + (f" for {run}" if run else " yet"))
+        return 1
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        e = json.loads(raw)
+        head = f"{e['at']}  {e['run']}" + ("  (dry run)" if e.get("dry") else "")
+        if "attempt" not in e:
+            print(f"{head}  => {e.get('outcome')}"
+                  + (f": {', '.join(e['settings'])}" if e.get("settings") else ""))
+            continue
+        print(f"{head}  attempt {e['attempt']}: {e['outcome'].upper()}")
+        answer = e.get("answer")
+        ones = (answer.get("pictures") if isinstance(answer, dict) and "pictures" in answer
+                else [answer] if isinstance(answer, dict) else [])
+        for i, one in enumerate(o for o in ones or [] if isinstance(o, dict)):
+            new = one.get("new_setting")
+            place = (f"NEW {new.get('id')} {new.get('tags')}: {new.get('setting')}"
+                     if isinstance(new, dict) else f"listed {one.get('setting')}")
+            print(f"    picture {i + 1}: {place}")
+            if isinstance(new, dict):
+                print(f"               crowd: {new.get('crowd')}")
+                if new.get("wardrobe"):
+                    print(f"               wardrobe: {new['wardrobe']}")
+            print(f"               style {one.get('style')}, camera {one.get('camera')}, "
+                  f"premise {one.get('premise')}, dog {one.get('dog')} — {one.get('why')}")
+        if not ones:
+            print(f"    raw: {(e.get('raw') or '')[:300]!r}")
+        for n in e.get("repairs") or []:
+            print(f"    mended : {n}")
+        for r in e.get("reasons") or []:
+            print(f"    refused: {r}")
+    return 0
 
 
 # The wall's recent settings. It lived here until the rotation needed it too (2026-10-28).
@@ -152,16 +264,36 @@ def build_request(*, brief: list[str], settings: list[dict], styles: list[dict],
                   compositions: list[dict], premises: list[dict], places: dict,
                   recent_settings_: list[str], recent_styles: list[str], shortlist: list[str],
                   month: int, reasons: list[str], dog_moods: list[dict] | None = None,
-                  pictures: int = 1) -> str:
+                  pictures: int = 1, offer: list[str] | None = None,
+                  used: dict | None = None) -> str:
+    """`offer` is the listed ids worth showing (None: all of them); a place whose theme the wall
+    already has is not shown, because showing it and then refusing it spends an attempt.
+    `used` is `scene_memory.used_themes`."""
     def short(text: str, n: int = 150) -> str:
         text = " ".join(text.split())
         return text if len(text) <= n else text[:n - 1].rsplit(" ", 1)[0] + "…"
     rows = []
     for s in settings:
+        if offer is not None and s["id"] not in offer:
+            continue
         when = ("in season" if month in s.get("season", []) else
                 "for an occasion" if not s.get("season") else "out of season")
         rows.append(f"  {s['id']} ({when}): {short(s['setting'])}")
+    if not rows:
+        rows = ["  (none this run: every listed place is a theme the wall already has)"]
+    themes = []
+    if used:
+        order = sorted(used, key=lambda k: (used[k]["last"], k), reverse=True)
+        themes = [
+            "THEMES THE WALL ALREADY HAS (the theme, then the pictures that used it):",
+            *[f"  {k}: {', '.join(used[k]['places'])}" for k in order],
+            "A new picture is a new THEME: a different KIND of place, not a new flavour of one "
+            "of these. A library, a bookshop and a book fair are one theme; so are two markets. "
+            "Neither choose nor invent a place that belongs to any theme above.",
+            "",
+        ]
     one = ('{"setting": "<listed id, or null>", "new_setting": null or {"id": "<short-kebab-id>", '
+           '"theme": "<the KIND of place, one or two plain words>", '
            '"setting": "...", "crowd": "...", "tags": ["..."], "wardrobe": "... or omit"}, '
            '"style": "<id>", "camera": "<id>", "premise": "<id>", '
            + ('"dog": "<mood id>", ' if dog_moods else "") + '"why": "<one sentence>"}')
@@ -178,8 +310,11 @@ def build_request(*, brief: list[str], settings: list[dict], styles: list[dict],
         *rows,
         "",
         f"Recently on the wall, newest first — do not repeat these: {', '.join(recent_settings_) or 'none'}.",
-        f"If nothing in the week calls for a particular place, choose one of these (drawn at random): {', '.join(shortlist)}.",
+        (f"If nothing in the week calls for a particular place, choose one of these (drawn at "
+         f"random): {', '.join(shortlist)}." if shortlist else
+         "If nothing in the week calls for a particular place, invent one."),
         "",
+        *themes,
         "STYLES: " + "; ".join(f"{s['id']} ({s.get('label', s['id'])})" for s in styles
                                 if s["id"] not in recent_styles),
         "CAMERAS: " + "; ".join(f"{c['id']} ({c.get('label', c['id'])})" for c in compositions),
@@ -193,13 +328,14 @@ def build_request(*, brief: list[str], settings: list[dict], styles: list[dict],
         "one already fits this week's event exactly; otherwise surprise the children with "
         "somewhere they have not been."
         + (" At least one of the two pictures is a new place." if pictures == 2 else ""),
-        "- A new setting describes a real-looking place a child would love, in plain words: what is "
-        "there, the light, the time of day. No person's name, no film, book, brand or character "
-        "name, and no written words of any kind — no signs, banners, labels, posters or lettering. "
-        "Not a swimming scene. `setting` 15 to 60 words; `crowd` 10 to 40 words listing the OTHER "
-        "people, animals and objects around; `tags` 1 to 3 of: " + ", ".join(
-            k for k in places if k != "pool") + "; `wardrobe` optional, clothes only, under 25 words, "
-        "every face fully visible (no hoods, masks or helmets).",
+        "- A new setting is anywhere a child would love, real or imagined, in plain words: what is "
+        "there, the light, the time of day. Be bold: it does not have to be somewhere they could "
+        "really go. No person's name; describe rather than name anything from a film, a book or "
+        "a brand. `setting` about 20 to 60 words; `crowd` about 10 to 40 words listing the OTHER "
+        "people, animals and objects around; `tags` the 1 to 3 CLOSEST of: " + ", ".join(
+            k for k in places if k != "pool") + " (pick the nearest even when none is exact); "
+        "`theme` what KIND of place it is in one or two plain words (zoo, bakery, lighthouse); "
+        "`wardrobe` optional, clothes only, with every face left visible.",
         "- Pick a style that suits the place and the season, and a camera that suits the style."
         + (" Use premise `plain` for no more than two pictures running; the others are built to "
            "be drawn." if len(premises) > 1 else ""),
@@ -238,13 +374,9 @@ def text_problems(label: str, text, *, lo: int, hi: int, names: list[str]) -> li
     words = len(text.split())
     if not lo <= words <= hi:
         out.append(f"new_setting.{label} is {words} words; it must be {lo} to {hi}")
-    # Single quotes too (2026-10-28: "a 'ring-the-pumpkin' game"), but not an apostrophe.
-    if any(q in text for q in '"“”‘’') or re.search(r"(?<!\w)'[^']+'(?!\w)", text):
-        out.append(f"new_setting.{label} contains a quotation; nothing in the picture may be written")
-    bad = sorted({m.group(0).lower() for m in FORBIDDEN.finditer(text)})
+    bad = sorted({m.group(0).lower() for m in PROFANITY.finditer(text)})
     if bad:
-        out.append(f"new_setting.{label} says {', '.join(repr(b) for b in bad)}; no written words, "
-                   "photographs or swimming")
+        out.append(f"new_setting.{label} has a swear word ({', '.join(repr(b) for b in bad)})")
     for n in names:
         if re.search(rf"\b{re.escape(n)}\b", text, re.IGNORECASE):
             out.append(f"new_setting.{label} contains a person's name ({n!r})")
@@ -253,12 +385,90 @@ def text_problems(label: str, text, *, lo: int, hi: int, names: list[str]) -> li
     return out
 
 
+def repair(answer, *, compositions: list[dict], places: dict, rng: random.Random,
+           names: list[str] = ()) -> list[str]:
+    """Mend IN PLACE what is not worth a refusal, and say what was mended (2026-11-12).
+
+    A refusal throws away the whole answer, both pictures, over the one slip; four of the six
+    reasons that cost the wall two runs were a place tag outside the list. So an unlisted tag is
+    dropped (and, when none is left, read off the place's own words), an unknown camera is
+    drawn, and a missing reason is filled in. Nothing here changes what the picture is of."""
+    notes: list[str] = []
+    if not isinstance(answer, dict):
+        return notes
+    new = answer.get("new_setting")
+    if isinstance(new, dict):
+        # The theme is what LATER runs compare against, so a place always leaves with one. A
+        # missing or unusable one is read off the id, which is what a place had before themes.
+        theme = new.get("theme")
+        ok = (isinstance(theme, str) and THEME_RE.match(theme.strip())
+              and len(theme.split()) <= 4 and not PROFANITY.search(theme)
+              and not any(re.search(rf"\b{re.escape(n)}\b", theme, re.IGNORECASE) for n in names))
+        if ok:
+            new["theme"] = " ".join(theme.lower().split())
+        elif isinstance(new.get("id"), str) and ID_RE.match(new["id"]):
+            new["theme"] = new["id"].replace("-", " ")
+            if theme is not None:
+                notes.append(f"theme {theme!r} is not one to four plain words; read off the id")
+        else:
+            new.pop("theme", None)
+        allowed = [k for k in places if k != "pool"]
+        given = new.get("tags")
+        given = [given] if isinstance(given, str) else given if isinstance(given, list) else []
+        kept: list[str] = []
+        for t in given:
+            t = t.strip().lower() if isinstance(t, str) else None
+            if t in allowed and t not in kept:
+                kept.append(t)
+        kept = kept[:3]
+        if not kept and allowed:
+            text = new.get("setting") if isinstance(new.get("setting"), str) else ""
+            kept = [t for t in allowed if re.search(rf"\b{t}\b", text, re.IGNORECASE)][:3]
+            if not kept:
+                # `meadow` is open ground, the least wrong guess for a place like no other; it
+                # only matters if the activity writer fails and the table deals instead.
+                kept = [next((t for t in (("indoor",) if INSIDE.search(text) else ()) + ("meadow",)
+                              if t in allowed), allowed[0])]
+        if kept != given:
+            notes.append(f"tags {given!r} are not all listed; using {kept!r}")
+            new["tags"] = kept
+        if isinstance(new.get("wardrobe"), str) and FACE_GEAR.search(new["wardrobe"]):
+            # Not mended and not refused: the generator already says every face stays visible.
+            notes.append("wardrobe names face gear ("
+                         + ", ".join(sorted({m.group(0).lower() for m in FACE_GEAR.finditer(new["wardrobe"])}))
+                         + "); kept, the generator's faces-visible rule stands")
+    cams = [c["id"] for c in compositions]
+    if cams and answer.get("camera") not in cams:
+        pick = rng.choice(cams)
+        notes.append(f"camera {answer.get('camera')!r} is not listed; drew {pick!r}")
+        answer["camera"] = pick
+    why = answer.get("why")
+    if not isinstance(why, str) or not why.strip():
+        notes.append("why was missing")
+        answer["why"] = "(no reason given)"
+    elif len(why) > 400:
+        notes.append("why was cut to 400 characters")
+        answer["why"] = why[:399].rsplit(" ", 1)[0] + "…"
+    return notes
+
+
 def problems(answer, *, settings: list[dict], styles: list[dict], compositions: list[dict],
              premises: list[dict], places: dict, recent_styles: list[str],
-             names: list[str], recent_settings_: list[str] = ()) -> list[str]:
+             names: list[str], recent_settings_: list[str] = (),
+             themes: dict | None = None) -> list[str]:
+    """`themes` is {"table": scene_memory.load_themes(), "used": scene_memory.used_themes(...)};
+    without it nothing is compared by theme."""
     if not isinstance(answer, dict):
         return ["the answer was not a JSON object"]
     out: list[str] = []
+
+    def theme_problems(place: dict) -> list[str]:
+        if not themes:
+            return []
+        used = themes["used"]
+        return [f"the theme {k!r} is already on the wall ({', '.join(used[k]['places'])}); "
+                "choose a different KIND of place, not another one like it"
+                for k in scene_memory.clashes(setting_themes(place, themes["table"]), used)]
     ids = {s["id"] for s in settings}
     sid, new = answer.get("setting"), answer.get("new_setting")
     if bool(sid) == bool(new):
@@ -268,6 +478,8 @@ def problems(answer, *, settings: list[dict], styles: list[dict], compositions: 
             out.append(f"setting {sid!r} is not one of the listed ids")
         elif sid in recent_settings_ and ids - set(recent_settings_):
             out.append(f"setting {sid!r} was on the wall recently; choose another")
+        else:
+            out += theme_problems({"id": sid})
     else:
         if not isinstance(new, dict):
             return out + ["new_setting must be an object"]
@@ -278,17 +490,14 @@ def problems(answer, *, settings: list[dict], styles: list[dict], compositions: 
             out.append(f"new_setting.id {nid!r} is already a listed setting; use `setting` instead")
         elif nid in recent_settings_:
             out.append(f"new_setting.id {nid!r} was on the wall recently; invent a different place")
-        out += text_problems("setting", new.get("setting"), lo=15, hi=60, names=names)
-        out += text_problems("crowd", new.get("crowd"), lo=10, hi=40, names=names)
-        if new.get("wardrobe"):
-            out += text_problems("wardrobe", new.get("wardrobe"), lo=3, hi=25, names=names)
-            if re.search(r"\b(?:hoods?|masks?|helmets?|visors?|balaclavas?)\b", new["wardrobe"], re.I):
-                out.append("new_setting.wardrobe covers a face; every face must be fully visible")
-        tags = new.get("tags")
-        allowed = set(places) - {"pool"}
-        if (not isinstance(tags, list) or not 1 <= len(tags) <= 3
-                or not all(isinstance(t, str) and t in allowed for t in tags)):
-            out.append("new_setting.tags must be 1 to 3 of: " + ", ".join(sorted(allowed)))
+        for label in ("setting", "crowd") + (("wardrobe",) if new.get("wardrobe") else ()):
+            lo, hi = WORDS[label]
+            out += text_problems(label, new.get(label), lo=lo, hi=hi, names=names)
+        # Tags are mended by `repair`, never refused; all that is left to check is the shape.
+        if not isinstance(new.get("tags"), list):
+            out.append("new_setting.tags must be a list")
+        if isinstance(nid, str) and ID_RE.match(nid) and nid not in recent_settings_:
+            out += theme_problems({**new, "invented": True})
     style_ids = {s["id"]: s for s in styles}
     st = answer.get("style")
     if st not in style_ids:
@@ -309,13 +518,18 @@ def problems(answer, *, settings: list[dict], styles: list[dict], compositions: 
 
 
 def pair_problems(pair: list[dict], settings: list[dict], styles: list[dict],
-                  recent_styles: list[str]) -> list[str]:
+                  recent_styles: list[str], themes: dict | None = None) -> list[str]:
     """What makes two individually good answers a bad PAIR. The household's report (2026-10-28):
     two pictures a run, and they were the same picture twice."""
     out = []
     a, b = (to_setting(p, settings) for p in pair)
     if a["id"] == b["id"]:
         out.append("the two pictures are the same place; make the second somewhere else")
+    elif themes:
+        both = sorted(setting_themes(a, themes["table"]) & setting_themes(b, themes["table"]))
+        if both:
+            out.append(f"the two pictures are one theme ({', '.join(both)}); make the second a "
+                       "different KIND of place")
     fresh = [s["id"] for s in styles if s["id"] not in recent_styles]
     if pair[0]["style"] == pair[1]["style"] and len(fresh) >= 2:
         out.append("the two pictures use the same style; give the second a different one")
@@ -339,6 +553,8 @@ def to_setting(answer: dict, settings: list[dict]) -> dict:
            "crowd": " ".join(new["crowd"].split()), "tags": list(new["tags"]), "invented": True}
     if new.get("wardrobe"):
         out["wardrobe"] = " ".join(new["wardrobe"].split())
+    if isinstance(new.get("theme"), str) and new["theme"].strip():
+        out["theme"] = " ".join(new["theme"].split())
     return out
 
 
@@ -371,7 +587,7 @@ def decide(run: str, *, ctx: dict | None, settings: list[dict], styles: list[dic
            where: pathlib.Path | None = None, rng: random.Random | None = None,
            freeze: bool = True, extra_check: Callable[[dict], list[str]] | None = None,
            dog_moods: list[dict] | None = None, pictures: int = 1,
-           log=sys.stderr) -> dict | None:
+           themes: dict | None = None, log=sys.stderr) -> dict | None:
     """The run's decision: {setting (a full entry), style, camera, premise, why, ...}, frozen on
     first success. None means "use the rotation" — the reason has been printed to `log`.
 
@@ -384,7 +600,10 @@ def decide(run: str, *, ctx: dict | None, settings: list[dict], styles: list[dic
 
     With `dog_moods` the director also chooses the dog's mood. The frozen decision then carries
     a `dog` key: a mood id, or null for "draw one". A decision with NO `dog` key predates the
-    choice and means hiding, which is what its pictures were drawn with."""
+    choice and means hiding, which is what its pictures were drawn with.
+
+    `themes` ({"table", "used"}, from `scene_memory`) is the wall's theme memory: a listed place
+    whose theme is taken is not offered, and any answer with a taken theme is refused."""
     path = path_for(run, where)
     frozen = load_frozen(path)
     if frozen is not None:
@@ -398,24 +617,38 @@ def decide(run: str, *, ctx: dict | None, settings: list[dict], styles: list[dic
         print("director: no setting it may choose; using the rotation", file=log)
         return None
     rng = rng or random.SystemRandom()
-    recent = recent_settings(wall_rows, [s["id"] for s in settings])
-    fresh_in_season = [s["id"] for s in pool if month in s.get("season", []) and s["id"] not in recent]
-    candidates_ = fresh_in_season or [s["id"] for s in pool if s["id"] not in recent] or [s["id"] for s in pool]
+    recent = recent_settings(wall_rows, [s["id"] for s in settings] + list(invented_places(where)))
+    used = (themes or {}).get("used") or {}
+    free = [s for s in pool if not (themes and scene_memory.clashes(
+        setting_themes(s, themes["table"]), used))]
+    offer = [s["id"] for s in free]
+    fresh_in_season = [s["id"] for s in free if month in s.get("season", []) and s["id"] not in recent]
+    # With a theme memory the nudge is only ever a fresh place IN SEASON; when there is none
+    # the request says "invent one" rather than suggesting a summer fair in November.
+    candidates_ = fresh_in_season or ([] if themes else
+                                      [i for i in offer if i not in recent] or offer)
     shortlist = rng.sample(candidates_, min(SHORTLIST, len(candidates_)))
     brief = brief_lines(ctx, guests, cast, share_titles)
     ask = ask or fal_director
     reasons: list[str] = []
     attempts = 0
-    for attempt in range(2):
+
+    def note(outcome: str, **more) -> None:
+        record(run, {"attempt": attempts, "outcome": outcome, "dry": not freeze, "model": MODEL,
+                     "prompt_version": PROMPT_VERSION, **more}, where, log)
+
+    for attempt in range(ATTEMPTS):
         request = build_request(brief=brief, settings=pool, styles=styles, compositions=compositions,
                                 premises=premises, places=places, recent_settings_=recent,
                                 recent_styles=recent_styles, shortlist=shortlist, month=month,
-                                reasons=reasons, dog_moods=dog_moods, pictures=pictures)
+                                reasons=reasons, dog_moods=dog_moods, pictures=pictures,
+                                offer=offer, used=used)
         guard = prompt_guard.check(request)
         if guard.findings or (guard.advisories and not share_titles):
             why = "; ".join(w for _, w in list(guard.findings) + list(guard.advisories))
             print(f"director: the request failed prompt_guard ({why}); not sent — using the "
                   "rotation", file=log)
+            note("not sent", reasons=[why])
             return None
         attempts += 1
         try:
@@ -423,29 +656,43 @@ def decide(run: str, *, ctx: dict | None, settings: list[dict], styles: list[dic
         except (SystemExit, OSError, ValueError, KeyError) as err:
             print(f"director: could not be reached ({err}); using the rotation this run, and "
                   "asking again next run", file=log)
+            note("unreachable", request=request, reasons=[str(err)])
             return None
         def check(one, prefix: str = "") -> list[str]:
             got = problems(one, settings=pool, styles=styles, compositions=compositions,
                            premises=premises, places=places, recent_styles=recent_styles,
-                           names=names, recent_settings_=recent)
+                           names=names, recent_settings_=recent, themes=themes)
             if not got and extra_check is not None:
                 got = extra_check(to_setting(one, pool))
             return [prefix + r for r in got]
 
         answer = parse_answer(raw)
+        repairs: list[str] = []
+
+        def mend(one, prefix: str = "") -> None:
+            repairs.extend(prefix + n for n in repair(one, compositions=compositions,
+                                                      places=places, rng=rng, names=names))
+
         if answer is None:
             reasons = ["the answer was not JSON"]
         elif pictures == 1:
             picked = [answer]
+            mend(answer)
             reasons = check(answer)
         else:
             picked = answer.get("pictures")
             if not (isinstance(picked, list) and len(picked) == 2):
                 reasons = ["give `pictures` as a list of exactly two objects"]
             else:
+                mend(picked[0], "picture 1: ")
+                mend(picked[1], "picture 2: ")
                 reasons = check(picked[0], "picture 1: ") + check(picked[1], "picture 2: ")
                 if not reasons:
-                    reasons = pair_problems(picked, pool, styles, recent_styles)
+                    reasons = pair_problems(picked, pool, styles, recent_styles, themes)
+        for n in repairs:
+            print(f"director: mended — {n}", file=log)
+        note("refused" if reasons else "taken", request=request, raw=raw, answer=answer,
+             repairs=repairs, reasons=reasons)
         if not reasons:
             chosen = []
             for one in picked:
@@ -455,7 +702,8 @@ def decide(run: str, *, ctx: dict | None, settings: list[dict], styles: list[dic
                 if dog_moods:
                     d["dog"] = dog_choice(one, d["setting"], dog_moods, month, log=log)
                 chosen.append(d)
-            meta = {"shortlist": shortlist, "recent": recent, "shared_titles": share_titles,
+            meta = {"shortlist": shortlist, "recent": recent, "themes": sorted(used),
+                    "shared_titles": share_titles,
                     "guests": [g["id"] for g in guests], "model": MODEL,
                     "prompt_version": PROMPT_VERSION, "attempts": attempts,
                     "decided_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
@@ -466,7 +714,7 @@ def decide(run: str, *, ctx: dict | None, settings: list[dict], styles: list[dic
                 _freeze(path, out)
             return out
         print(f"director: answer {attempt + 1} refused:\n  - " + "\n  - ".join(reasons), file=log)
-    print("director: refused twice; using the rotation", file=log)
+    print(f"director: refused {ATTEMPTS} times; using the rotation", file=log)
     return None
 
 
@@ -568,22 +816,68 @@ def selftest() -> None:
         log = io.StringIO()
         got = decide("2026-W45", ask=ask, where=where, **common(log=log))
         text = log.getvalue()
-        for needle in ("'Robin'", "'banner'", "quotation", "tags must", "'house' was on the wall"):
+        for needle in ("'Robin'", "'house' was on the wall"):
             check(f"refusal names {needle}", needle in text)
-        check("a single-quoted name is a quotation, an apostrophe is not",
-              text_problems("setting", "a carnival with a 'ring-the-pumpkin' game and stalls of "
-                            "toffee apples under warm lights in the town square at dusk",
-                            lo=1, hi=60, names=[])
-              and not text_problems("setting", "the children's carnival with stalls of toffee "
-                                    "apples under warm lights in the town square at dusk",
-                                    lo=1, hi=60, names=[]))
+        # LOOSENED 2026-11-12. Each of these was a refusal, and between them they cost two runs.
+        for needle in ("'banner'", "quotation", "tags must", "written words"):
+            check(f"no longer a refusal: {needle}", needle not in text)
+        check("an unlisted tag is mended and said so", "mended" in text and "['pool']" in text)
+        real_world = ("a harbour fish market with hand-painted signs and banners over the stalls, "
+                      "a 'ring-the-bell' game, old photos pinned up, and children swimming off "
+                      "the quay with the word OPEN chalked on a board")
+        check("signs, banners, quotes, photos and swimming are all fine now",
+              not text_problems("setting", real_world, lo=1, hi=60, names=[]))
+        check("a swear word is still refused, and named",
+              "'shitty'" in " ".join(text_problems("setting", "a shitty little fairground at dusk",
+                                                   lo=1, hi=60, names=[])))
+        check("a name is still refused", text_problems("crowd", "Sam and a juggler", lo=1, hi=60,
+                                                       names=["Sam"]))
+        check("a long, rich description is allowed", not text_problems(
+            "setting", " ".join(["lanterns"] * 110), lo=WORDS["setting"][0], hi=WORDS["setting"][1],
+            names=[]))
+
+        def mended(new_setting, **top):
+            one = {"new_setting": new_setting, "camera": "eye-level", "why": "x", **top}
+            return one, repair(one, compositions=cams, places=places, rng=random.Random(2))
+        one, notes = mended({"setting": "a moon base", "tags": ["space", "Snow ", "snow"]})
+        check("a listed tag survives its unlisted neighbours", one["new_setting"]["tags"] == ["snow"] and notes)
+        one, notes = mended({"setting": "a rope bridge through a misty forest canopy", "tags": ["jungle"]})
+        check("no listed tag: read off the place's own words", one["new_setting"]["tags"] == ["forest"])
+        one, notes = mended({"setting": "the control room of a submarine", "tags": ["underwater"]})
+        check("no tag and no word: a room is indoor", one["new_setting"]["tags"] == ["indoor"])
+        one, notes = mended({"setting": "the rings of a far planet", "tags": None})
+        check("nothing to go on: a tag is still given", len(one["new_setting"]["tags"]) == 1)
+        one, notes = mended({"setting": "a snowy hill", "tags": ["snow"]})
+        check("good tags are left alone and nothing is reported", not notes)
+        one, notes = mended({"setting": "a moon base", "tags": ["snow"], "wardrobe": "space helmets"})
+        check("face gear is noted, kept and not refused",
+              one["new_setting"]["wardrobe"] == "space helmets" and "helmets" in " ".join(notes))
+        one, notes = mended({"setting": "a snowy hill", "tags": ["snow"]}, camera="drone", why="")
+        check("an unknown camera is drawn and a missing reason filled in",
+              one["camera"] in ("eye-level", "high-angle") and one["why"] and len(notes) == 2)
         check("the retry quotes the reasons", len(calls) == 2 and "previous answer was refused" in calls[1])
         check("and the retry is taken", got and got["setting"]["id"] == "ski-mountain")
 
-        ask, calls = answers("not json", {**good, "setting": "swim-pool"})
+        ask, calls = answers(*["not json", {**good, "setting": "swim-pool"}] * (ATTEMPTS // 2))
         got = decide("2026-W46", ask=ask, where=where, **common())
-        check("refused twice falls back and freezes nothing",
-              got is None and not path_for("2026-W46", where).exists())
+        check("refused every time falls back and freezes nothing",
+              got is None and not path_for("2026-W46", where).exists() and len(calls) == ATTEMPTS)
+        kept = [json.loads(ln) for ln in
+                (where / "log" / "2026-W46.jsonl").read_text(encoding="utf-8").splitlines()]
+        check("every attempt is logged with its request, raw answer and reasons",
+              len(kept) == ATTEMPTS and kept[0]["raw"] == "not json" and kept[0]["request"]
+              and kept[1]["answer"]["setting"] == "swim-pool" and kept[1]["reasons"]
+              and all(k["outcome"] == "refused" for k in kept))
+        taken = [json.loads(ln) for ln in
+                 (where / "log" / "2026-W45.jsonl").read_text(encoding="utf-8").splitlines()]
+        check("a taken answer is logged too, after the refused one",
+              [k["outcome"] for k in taken] == ["refused", "taken"] and taken[0]["repairs"])
+        record("2026-W46", {"outcome": "rotation", "settings": ["book-fair"]}, where)
+        import contextlib
+        shown = io.StringIO()
+        with contextlib.redirect_stdout(shown):
+            show_log("2026-W46", where)
+        check("the log reads back", "REFUSED" in shown.getvalue() and "=> rotation: book-fair" in shown.getvalue())
 
         ask, calls = answers(SystemExit("FAL_KEY is not set"))
         check("unreachable falls back", decide("2026-W47", ask=ask, where=where, **common()) is None)
@@ -609,7 +903,7 @@ def selftest() -> None:
               got and got["setting"]["id"] == "autumn-forest")
 
         wrong_family = {**good, "style": "claymation", "premise": "cutaway"}
-        ask, calls = answers(wrong_family, wrong_family)
+        ask, calls = answers(*[wrong_family] * ATTEMPTS)
         check("a premise outside the style's family is refused",
               decide("2026-W48", ask=ask, where=where, **common()) is None)
 
@@ -652,15 +946,85 @@ def selftest() -> None:
             check(f"a pair refusal names {needle!r}", needle in log.getvalue())
         check("and the retry is taken", got and len(decisions(got)) == 2)
         twin = {**invented, "style": "anime", "new_setting": {**invented["new_setting"], "id": "ski-hill"}}
-        ask, calls = answers({"pictures": [good, twin]}, {"pictures": [good, twin]})
+        ask, calls = answers(*[{"pictures": [good, twin]}] * ATTEMPTS)
         log = io.StringIO()
         got = decide("2026-W46b", ask=ask, where=where, pictures=2, **common(log=log))
         check("a pair in one style is refused", got is None and "same style" in log.getvalue())
-        ask, calls = answers({"pictures": [{**good, "setting": "nowhere"}, invented]}, "nope")
+        ask, calls = answers({"pictures": [{**good, "setting": "nowhere"}, invented]},
+                             *["nope"] * (ATTEMPTS - 1))
         log = io.StringIO()
         decide("2026-W47b", ask=ask, where=where, pictures=2, **common(log=log))
         check("a bad picture is named by its place in the pair",
               "picture 1: setting 'nowhere'" in log.getvalue())
+
+        # THEMES (2026-11-12): a library, then a book fair, then a bookshop was one picture
+        # bought three times, and every one of them was a "different place".
+        table = scene_memory.load_themes()
+        used = scene_memory.used_themes([{"id": "2026w45-big-library-anime-gpt", "at": "2026-11-05"}],
+                                        ["big-library"], table, dt.date(2026, 11, 12))
+        themes = {"table": table, "used": used}
+        check("the wall's library is the books theme", list(used) == ["books"])
+
+        def shop(**new_setting):
+            base = {"id": "paper-nook", "theme": "shop", "tags": ["indoor"],
+                    "setting": "a crooked little shop with a bay window, a ladder on rails, deep "
+                               "armchairs under glowing lamps and a cat asleep on the counter",
+                    "crowd": "a shopkeeper in a cardigan, a toddler on a stool, a dog under a table"}
+            return {**invented, "new_setting": {**base, **new_setting}}
+        lighthouse = shop(id="lighthouse-rock", theme="Lighthouse", tags=["town"],
+                          setting="a striped lighthouse on a rock with a spiral stair, gulls "
+                                  "wheeling, a rowing boat tied up and a keeper's cottage beside it")
+        ask, calls = answers(
+            good,                                   # a listed place, theme taken
+            shop(theme="bookshop"),                 # says so itself
+            shop(id="corner-bookshop"),             # the id says so
+            shop(setting="a crooked little shop with shelves of books to the ceiling, a reading "
+                         "corner with deep armchairs and a story being told by the window"),
+        )
+        log = io.StringIO()
+        got = decide("2026-T1", ask=ask, where=where, themes=themes, **common(log=log, wall_rows=[]))
+        text = log.getvalue()
+        check("a listed place whose theme is taken is not offered",
+              "book-fair" not in calls[0] and "autumn-forest" in calls[0])
+        check("the request lists the wall's themes", "THEMES THE WALL ALREADY HAS" in calls[0]
+              and "books: big-library" in calls[0] and '"theme"' in calls[0])
+        check("a taken theme is refused four ways: listed, declared, by id, by description",
+              got is None and text.count("the theme 'books' is already on the wall (big-library)") == 4)
+        ask, calls = answers(lighthouse)
+        got = decide("2026-T2", ask=ask, where=where, themes=themes, **common(wall_rows=[]))
+        check("a new theme is taken, and frozen on the place in lower case",
+              got and got["setting"]["theme"] == "lighthouse" and got["themes"] == ["books"]
+              and invented_places(where).get("lighthouse-rock") == "lighthouse")
+        ask, calls = answers(invented)
+        got = decide("2026-T3", ask=ask, where=where, themes=themes, **common(wall_rows=[]))
+        check("a place that names no theme gets its id's", got and got["setting"]["theme"] == "ski mountain")
+        one = shop(theme="the best f***ing 12 shops!!")
+        notes = repair(one, compositions=cams, places=places, rng=random.Random(3))
+        check("an unusable theme is read off the id and said so",
+              one["new_setting"]["theme"] == "paper nook" and any("theme" in n for n in notes))
+        grove = shop(id="pine-hollow", theme="woodland", tags=["forest"],
+                     setting="a hollow of tall pines with a rope swing, a stream over stones, "
+                             "mushrooms in the moss and shafts of low sun between the trunks")
+        forest = {**good, "setting": "autumn-forest"}
+        ask, calls = answers({"pictures": [forest, grove]}, {"pictures": [forest, lighthouse]})
+        log = io.StringIO()
+        got = decide("2026-T4", ask=ask, where=where, pictures=2, themes=themes,
+                     **common(log=log, wall_rows=[]))
+        check("a pair in one theme is refused, and a pair in two is taken",
+              "the two pictures are one theme (forest)" in log.getvalue()
+              and got and [d["setting"]["id"] for d in decisions(got)] == ["autumn-forest", "lighthouse-rock"])
+        ask, calls = answers(good)
+        got = decide("2026-T5", ask=ask, where=where, **common())
+        check("without themes nothing is compared and nothing is listed",
+              got and got["setting"]["id"] == "book-fair" and "THEMES THE WALL" not in calls[0])
+        everything = {"table": table, "used": {k: {"places": ["x"], "last": "2026-11-01"}
+                                               for k in ("books", "forest", "snowy-hill")}}
+        ask, calls = answers(lighthouse)
+        got = decide("2026-T6", ask=ask, where=where, themes=everything, **common(wall_rows=[]))
+        listed = calls[0].split("SETTINGS YOU MAY CHOOSE")[1].split("THEMES THE WALL")[0]
+        check("every listed theme taken: an occasion is still listed, and invention asked for",
+              got and "birthday-party (" in listed and "snowy-hill" not in listed
+              and "particular place, invent one." in listed)
 
         quiet = {**ctx, "titles": False, "events": []}
         ask, calls = answers(good)
@@ -682,5 +1046,8 @@ def selftest() -> None:
 if __name__ == "__main__":
     if "--selftest" in sys.argv:
         selftest()
+    elif "--log" in sys.argv:
+        rest = sys.argv[sys.argv.index("--log") + 1:]
+        raise SystemExit(show_log(rest[0] if rest else None))
     else:
         print(__doc__)

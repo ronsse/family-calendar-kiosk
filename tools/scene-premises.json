@@ -1,5 +1,11 @@
 {
   "_comment": [
+    "IDEA (2026-11-17). `idea` is the premise in ONE line, and it is all the concept writer",
+    "(tools/scene_concept.py) is told: the long `brief`, `crowd` and `activities` below made every",
+    "picture of a premise the same picture (two mouse-sized pictures, the same leaf boat and",
+    "beetle). With a concept they are examples and the fallback. `camera` is a suggestion unless",
+    "`camera_required` is true, which only a premise whose LAYOUT depends on the viewpoint sets.",
+    "",
     "WHAT KIND OF PICTURE this is. The fifth axis, added 2026-09-13, after the household asked",
     "for pictures that are not all the same kind of picture: 'a Where's Waldo style... a",
     "photorealistic image but of an unrealistic thing... riding unicorns or Pegasus... wearing a",
@@ -41,6 +47,7 @@
     {
       "id": "plain",
       "label": "An ordinary scene",
+      "idea": "An ordinary happy day somewhere wonderful. The place itself is the idea.",
       "wall": "What every picture before 2026-09-13 was. The default when no premise is given, and the one the weekly run uses until the household chooses otherwise.",
       "families": [
         "illustration",
@@ -52,7 +59,9 @@
     {
       "id": "busy-town",
       "cast": [3],
-      "label": "Seek-and-find crowd",
+      "label": "Seek-and-find romp",
+      "idea": "A seek-and-find romp, in any place. Dozens of small figures at one scale hide the children; jokes that belong to the place fill every corner, and one kind of animal runs riot, each dressed differently.",
+      "camera_required": true,
       "wall": "The Wimmelbuch / seek-and-find treatment. REWRITTEN 2026-09-24 after the first attempt put a second braided figure in the crowd and the finder tapped her instead of the eldest. The old rule was NEGATIVE — 'no other child shares hair colour and length with one of ours' — which asks a model to hold three descriptions in mind while drawing forty figures and check each one against all three. It does not, and a near-miss is invisible until a verifier taps the wrong girl. The household's fix is positive and structural: EVERY other figure's head is covered. Hair then belongs to the three children by construction rather than by avoidance, there is nothing to compare and nothing to get wrong, and the hats are a gift to the picture — forty different heads in forty different coverings is exactly the visual density this premise wants. It also hands the finder an unambiguous search with no change to the finder: the only bare heads in the frame are the three it is looking for. FLAT SCALE, added the same day: this premise and the find-difficulty bands are in direct contradiction — the bands put one child near the front and one well back, and the whole point of a busy-picture is that NOBODY is nearer or larger than anybody else. The premise wins, because in a seek-and-find everyone is equally hidden and that IS the difficulty. `flat_scale` drops the placement clause from the prompt and drops the per-child height floors in the finder back to the single `MIN_CHILD_HEIGHT_IN`, which is the right floor when every figure is drawn the same size. Without the second half the youngest is refused for being small in a picture where small is the instruction — measured 2026-09-24, he came out 1.50in against his own 1.80in floor.",
       "families": [
         "illustration",
@@ -60,8 +69,8 @@
         "render"
       ],
       "camera": "high-angle",
-      "brief": "This is a seek-and-find picture in the tradition of the big wordless busy-picture books: the whole place teems with dozens of small figures, all drawn at ONE consistent scale from a raised viewpoint, and the three children are hidden in plain sight among everyone else. There is no foreground group: nobody is nearer the camera or larger than anybody else.\n\nEVERY CORNER IS DOING SOMETHING. Fill it with small complete stories a child can find and laugh at — someone chasing a hat down the street, a dog running off with a sausage, a ladder wobbling with a painter on it, a cat watching a fishmonger, someone asleep in a window box, a juggler dropping everything, a queue where one person is clearly cheating, a spilled basket of apples rolling downhill with three people after them. Nothing violent and nobody hurt: the joke is always that a small thing has gone charmingly wrong.",
-      "layout": "The three children are small — each is about a fifth of the picture's height, no taller than the grown-ups beside them, and they stand in the middle of the crowd, not in front of it. They are far apart from one another: one on the left, one in the middle and one on the right, each doing her own thing with clear ground on every side and nothing in front of her. Each child's face is towards the viewer (front on, three-quarter or profile) with head and body turned the same way.",
+      "brief": "This is a seek-and-find picture in the tradition of the big wordless busy-picture books: the whole place teems with dozens of small figures, all drawn at ONE consistent scale from a raised viewpoint, and the three children are hidden in plain sight among everyone else. There is no foreground group: nobody is nearer the camera or larger than anybody else.\n\nEVERY CORNER IS DOING SOMETHING. Fill it with small complete stories a child can find and laugh at, every one of them made from what belongs in THIS place at this time of year: people chasing something and, beside them, the same something chasing people; somebody sliding, skiing or riding where nobody ever would; something carried off by whoever should not have it; a tall stack that has just begun to lean; a queue where one is clearly cheating; somebody fast asleep in the middle of it all.\n\nONE KIND OF ANIMAL HAS THE RUN OF THE PLACE. Choose a creature that belongs here, not a dog, and put two dozen of it all through the picture, no two alike: each is dressed as something different or is busy with a different piece of mischief. Nothing violent and nobody hurt: the joke is always that a small thing has gone charmingly wrong.",
+      "layout": "The three children are small — each is about an eighth of the picture's height, as small as everyone else, no taller than the grown-ups beside them, and they stand in the middle of the crowd, not in front of it. They are far apart from one another: one on the left, one in the middle and one on the right, each doing her own thing with clear ground on every side and nothing in front of her. Each child's face is towards the viewer (front on, three-quarter or profile) with head and body turned the same way.",
       "crowd": "The place is packed edge to edge with life, forty or more figures at the same scale as the three children: {crowd}.\n\nEVERY SINGLE PERSON IN THE CROWD HAS THEIR HEAD COVERED — every adult and every other child, without exception. Give them all different coverings and make them part of the fun: flat caps, sun hats, woolly hats, hoods up, bike helmets, hard hats, chef's hats, headscarves, bonnets, party hats, a bucket, a newspaper folded into a hat. Not one of them shows their hair.",
       "nearest": "THE THREE CHILDREN ARE THE ONLY BARE HEADS IN THE WHOLE PICTURE. Their hair is uncovered and plainly visible — no hat, no hood, no helmet, nothing over it — and every other figure in the frame, adult or child, has theirs covered. That difference is the entire game: a child finds herself by looking for the only hair of her colour in the scene.",
       "solo_only": true,
@@ -71,6 +80,8 @@
       "id": "cutaway",
       "cast": [2, 3, 4, 5],
       "label": "A cutaway house",
+      "idea": "A building with its whole front wall taken off, so every room inside shows at once like a dollhouse.",
+      "camera_required": true,
       "wall": "A dollhouse cross-section: the front wall gone, every room a bright little stage, one child per room. The best fit of all of these for the tap mechanic — a room is a natural cell with walls for gutters — and a genre the children already know from their picture books. The building comes from this premise, not from the week's setting; the setting stays around and behind it as the view out of the windows and the garden in front.",
       "families": [
         "illustration",
@@ -96,6 +107,7 @@
       "id": "giants",
       "cast": [2, 3, 4, 5],
       "label": "Three giants",
+      "idea": "The children are gentle giants, taller than the houses, stepping carefully through a tiny version of a place.",
       "wall": "The three children are giants striding through a tiny town — taller than the houses, careful where they step. Huge tap targets, hair impossible to hide, and the crowd becomes a miniature world at their feet. Works in any family, and it is the cheapest premise for the finder: three big figures and nothing in front of them.",
       "families": [
         "illustration",
@@ -111,6 +123,7 @@
       "id": "tiny",
       "cast": [2, 3, 4, 5],
       "label": "Mouse-sized",
+      "idea": "The children are no bigger than mice, and somewhere ordinary has become enormous and wonderful around them.",
       "wall": "The opposite of giants: the children are the size of mice, so a daisy is a tree, a beetle is a pony and a puddle is a lake. The weekly setting is kept but seen from ankle height, which quietly gives every setting a second life. The finder's floor still applies — they are small IN THE STORY, not in the frame.",
       "families": [
         "illustration",
@@ -172,6 +185,7 @@
       "id": "toy-world",
       "cast": [2, 3, 4, 5],
       "label": "A toy-box world",
+      "idea": "The whole place is built out of toys and stands on a playroom floor.",
       "wall": "Everything in the place is a toy at the children's own size — block houses they can duck into, wooden cone trees as tall as they are, a train set for a road — and they are the only soft, living figures in it. NOT giants: the toys are child-scale and the children walk through them, where `giants` puts a tiny town at their ankles. Written 2026-10-29, untested. The identity trick is the busy-town one made structural: every other person is a wooden peg doll with a smooth painted bead for a head, so hair belongs to the children by construction. Strongest in the `render` family (soft-3d, claymation), where glossy paint and wood grain are free. Watch for: a peg doll drawn with painted-on hair in a child's colour (the finder's look-alike check is the backstop), and the dog rendered as a plush toy — he is named after the crowd sentence and should still be himself.",
       "families": [
         "illustration",
@@ -239,6 +253,7 @@
       "id": "food-land",
       "cast": [2, 3, 4, 5],
       "label": "A land made of food",
+      "idea": "The whole place is made of things to eat.",
       "wall": "The place rebuilt out of things to eat — loaf hills, broccoli trees, a honey river, gingerbread houses — at the children's size, so a biscuit is a stepping stone and a strawberry comes up to a knee. The thing a three-year-old points at first. Written 2026-10-29, untested. Same structural identity trick as toy-world: every other person is a gingerbread figure with a smooth biscuit head, so no hair in the frame but the children's. Textures are the whole picture (crust, glossy icing, sugar sparkle), which suits every family and especially `render`. Watch for: wrappers and packets — they carry print, so the brief names only unwrapped food; and a model reading 'at the children's size' as 'the children are tiny', which would make it a `tiny` variant. The layout says they stand on the food ground at ordinary size.",
       "families": [
         "illustration",
@@ -306,6 +321,7 @@
       "id": "board-game",
       "cast": [2, 3, 4, 5],
       "label": "A giant board game",
+      "idea": "The place has become a giant board game, with a winding path of big coloured squares to hop along.",
       "wall": "The place has become the board: a path of big flat coloured squares snakes across the ground, a die the size of a shed, a spinner, a ladder and a slide between squares, and the children are the players standing ON the path. Written 2026-10-29, untested. Pins `high-angle` so the path reads as a path. The squares do the finder's work — one child per square with empty squares between, which is the cutaway's rooms laid flat. The other players are wooden pawns with no hair and no faces. Watch for: anything on the board that wants print — the brief says plain single-colour squares, round black dots on the die, coloured wedges on the spinner, and the rules say so again; a board game is the one premise here whose props carry numbers in real life, so this is the risk to look at first.",
       "families": [
         "illustration",
@@ -366,6 +382,7 @@
       "id": "parade",
       "cast": [2, 3, 4, 5],
       "label": "Leading the parade",
+      "idea": "The children are leading a parade through the place, straight towards the viewer.",
       "wall": "The children at the very front of a parade coming towards the viewer through the place, with the band, the dancers, the stilt-walkers and a swan float stretching away behind them. Written 2026-10-29, untested. Pins `close-front`: the parade's leaders are by definition the nearest and largest, which is exactly the finder's rule, and the whole crowd is behind them where it cannot cover anyone. The hair trick is busy-town's: everyone in the parade and the crowd has a plumed hat, a paper crown, a flower wreath or a jester cap, so the only bare heads are the children's. Watch for: a child given a band hat too (the layout says bare heads, HAIR_V2 says it again), and the children drawn shoulder to shoulder in one marching rank — the layout asks for a loose line with clear ground between. No flags: a flag wants an emblem, and an emblem wants lettering. `flat_scale` is set, as in busy-town, because the find-difficulty bands would put a leader \"well back, genuinely hidden\".",
       "families": [
         "illustration",
@@ -430,6 +447,7 @@
       "id": "flooded",
       "cast": [2, 3, 4, 5],
       "label": "An underwater day",
+      "idea": "The place is deep under clear sunlit water and everyone carries on with their day as if the water were air.",
       "wall": "The place has filled with clear sunlit sea water over the rooftops and everyone carries on with their day on the bottom as if water were air: fish between the branches, a turtle past a window, bubbles off everything. Written 2026-10-29, untested. The fully-clothed rule stands untouched (ordinary clothes, underwater, is the joke), nothing is on any face, and hair drifts but keeps its colour. The one real risk is ORIENTATION: a model's idea of 'underwater' is a horizontal swimmer, and the finder refuses anything not upright. The layout says UPRIGHT, heads up and feet down, twice; the activities keep them on the bottom (riding a turtle, collecting shells, sitting on a clam) and none of them floats up. If the first draw comes back with a child lying flat, that is this premise failing, not the art. Second risk: still water and a mirror surface above would draw the children twice; the brief keeps the surface far overhead and out of frame.",
       "families": [
         "illustration",
@@ -488,6 +506,7 @@
       "id": "star-visitors",
       "cast": [2, 3, 4, 5],
       "label": "The stars come down",
+      "idea": "It is night, and animals made of starlight have climbed down out of the sky to play.",
       "wall": "A night picture in which the animals of the night sky — a bear, a swan, a lion, a horse, a hare — have climbed down out of the sky to play in the place, each made of bright points of light joined by thin glowing lines, see-through, and glowing enough to light the whole scene like a full moon. Written 2026-10-29, untested. The point of the glow clause is the 225-nit panel: hair colour is the identity and a dark picture loses it, so the creatures are the light source and the children are explicitly solid and fully coloured, never see-through. Sky stays plain (a few small stars) because RULES_V2 owns the top of the picture — the creatures are DOWN, which is the whole premise. Watch for: a child drawn in the same line-and-point style as the creatures (the layout forbids it), and darkness swallowing a brunette. Pairs naturally with lantern-night and dreamlike; works in render too.",
       "families": [
         "illustration",
@@ -541,6 +560,7 @@
       "id": "painting-it",
       "cast": [2, 3, 4, 5],
       "label": "Painting the picture in",
+      "idea": "The children are painting the picture themselves, and it is only part finished.",
       "wall": "The children are painting the picture themselves and are only part-way through: the left and middle are the place in full colour, and towards the right the paint runs out into a wash, then pencil outlines, then bare white paper. Each child holds a brush, roller or crayon far bigger than an ordinary one. Written 2026-10-29, untested. The seven-year-old's premise: it is a picture ABOUT making pictures. Finder risk is contrast — a child standing in the unpainted part is pale lines on white — so the layout puts every child in the finished part and says they are always completely painted from head to toe. Illustration and anime only: 'half painted' has no honest meaning for a 3D render. Watch for: the model painting the top of the picture (sky) rather than the ground; and paint on faces, which FACE_COVER would refuse in a written line and the brief avoids by keeping the paint on brushes, trees and hands.",
       "families": [
         "illustration",
@@ -597,6 +617,7 @@
       "id": "all-seasons",
       "cast": [2, 3, 4],
       "label": "Every season at once",
+      "idea": "One place shown in every season at once, in slices side by side.",
       "wall": "The place drawn in every season at once: side-by-side slices across the width — snow, blossom, full summer, red and gold leaves — with the same trees and path running straight through all of them, and each child in a DIFFERENT season. Written 2026-10-29, untested. The slices are cells for the finder, the way the cutaway's rooms are. The trick that makes it work with the activity dealer: the activity pool's `family` IS the season, so 'at most one per family' deals each child a different season for free, and the layout says a child stands in the season their activity belongs to. Cast is 2 to 4 because there are four seasons. Watch for: the week's weather line (in SCENE) arguing with three of the four slices — the brief says every season on purpose; and seams drawn as literal lines or posts. `--no-context` is a reasonable pairing. Clothes change per slice, which the identity contract allows (clothes were always meant to vary) — hair stays bare in every one.",
       "families": [
         "illustration",
@@ -662,6 +683,7 @@
       "id": "dino-day",
       "cast": [2, 3, 4, 5],
       "label": "A day with the dinosaurs",
+      "idea": "Everyone else in the place is a friendly dinosaur going about an ordinary day.",
       "wall": "The place exactly as it should be, and every other PERSON in it is a gentle, round-bellied dinosaur going about that person's business — a long-necked one with a shopping basket, a three-horned one pushing a pram, a small feathered one on a bicycle. Written 2026-10-29, untested. The crowd-swap family of premise: setting untouched, identity made structural because a dinosaur has no hair, and the children are the only people in the picture at all. The brief says PERSON, not creature, so the dog clause that follows the crowd sentence still describes him and not a dinosaur. Watch for: a house-high dinosaur standing in front of a child (the layout says around and behind, never in front), and a dinosaur drawn with teeth and a roar — kind eyes and gentle smiles are named instead. Describe, never name: no species names, only shapes.",
       "families": [
         "illustration",

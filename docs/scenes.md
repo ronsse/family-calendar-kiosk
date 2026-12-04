@@ -93,15 +93,41 @@ a model that draws four children produces a picture that looks like a scene and 
 
 | Model | List price / image | Families | Measured |
 |---|---|---|---|
+| `openai/gpt-image-2.5/flare/edit` | about $0.065 | illustration, anime, render | **the default since 2026-11-13.** Two briefs, both held the cast; not through the cast probe; never drawn an anime or render style |
 | `openai/gpt-image-2/edit` | $0.053 | illustration, anime, render | holds the cast; best height order; cheapest that works; 1920×1072 |
 | `fal-ai/nano-banana-2/edit` | $0.12 | illustration, anime, render | holds the cast; once put the eldest at the back |
 | `fal-ai/nano-banana-pro/edit` | $0.15 | illustration, anime, render | holds everything |
 | `fal-ai/flux-2-pro/edit` | $0.05 | illustration only | holds the cast in cartoon; cannot leave the avatars' style |
 
-Prices and families: `tools/fal_api.py` (`MODELS`, list prices as of 2026-09-12). Verdicts:
-[scene-imagery-plan.md](scene-imagery-plan.md) §1. By default the `illustration` family uses
-gpt-image-2, and `anime` and `render` use nano-banana-2 (`DEFAULT_FOR_FAMILY` in
-`tools/fal_api.py`).
+Prices and families: `tools/fal_api.py` (`MODELS`, list prices as of 2026-09-12; the GPT Image
+2.5 price is fal's table for a high-quality 1920×1080 edit plus two more portraits, an estimate).
+Verdicts for the four older models: [scene-imagery-plan.md](scene-imagery-plan.md) §1.
+
+**GPT Image 2.5 draws every family by default** (`DEFAULT_FOR_FAMILY` in `tools/fal_api.py`),
+so both pictures of a run come from it and their ids end `-gpt25`. It was on trial for one run,
+`2026-W46b`: the run's two briefs were each drawn by it and by the model it replaced, all four
+passed the finder, and the household chose it. That is two pictures, both in an illustration
+style. Until then `illustration` used gpt-image-2 and `anime` and `render` used nano-banana-2,
+and a run's two pictures were forced onto two different models.
+
+To go back, for everything or for one family, edit `DEFAULT_FOR_FAMILY`; for one style, give
+its row in `tools/scene-styles.json` a `model`. Both change the draw digest, so cached pictures
+are drawn again, and `test/fixtures/prompt-v2.example.digest` must be regenerated on purpose.
+A forced `--setting`, which offers one brief twice, takes the default and the next allowed
+model (gpt-image-2).
+
+**A model on trial** carries `"trial": True` in `MODELS`. The timer never chooses it
+(`allowed_for` leaves it out); it draws only when a person names it:
+
+```bash
+bash tools/scene-week-timer.sh --week 2026-W46b --model fal-ai/nano-banana-pro/edit
+```
+
+`--model` draws every brief of the run on that one model and puts the model's short name in
+the candidate id (`…-nbpro`), so a named run sits beside the run's own pictures and both draw
+the same frozen brief. It takes any model in `MODELS`, on trial or not. A trial model has not
+been through the cast probe: the finder and the approver are what stand between its picture
+and the wall. Nothing is on trial now.
 
 These models were measured and are **not** on the allowlist:
 
@@ -117,23 +143,77 @@ Any text-to-image service has the same flaw as the last row: it cannot take the 
 cannot hold the cast. Three 256-pixel avatars were enough. No model training is needed
 ([scene-imagery-plan.md](scene-imagery-plan.md) §2).
 
-The **finder** (`tools/scene-regions.py`) is a vision model, `google/gemini-2.5-flash`, called
-through `fal-ai/any-llm/vision`. The **activity writer** is a text model at about $0.002 a call
-(`tools/fal_api.py`, `VISION_*` and `TEXT_MODELS`).
+The **finder** (`tools/scene-regions.py`) is a vision model, and `scenes.finder` chooses which
+door it uses. `null` follows the image provider, which on fal means `google/gemini-2.5-flash`
+through `fal-ai/any-llm/vision`. `"claude"` runs the `claude` command line under the login
+already on the host (`tools/claude_vision.py`), which costs plan usage and no dollars. The
+**activity writer** is a text model at about $0.002 a call (`tools/fal_api.py`, `VISION_*` and
+`TEXT_MODELS`).
+
+**Why a second door.** Checked on fal's model pages on 2026-11-13, `fal-ai/any-llm/vision`
+bills $0.01 a request and is marked deprecated, and the finder makes about seven requests a
+picture. That is more than a gpt-image-2 picture costs to draw.
+
+**Which Claude model, measured 2026-11-13.** Each model ran the whole finder on 50 pictures
+from the wall's history: 32 that the fal finder had accepted and 18 it had not. Agreement with
+that record is a comparison, not a score, because the record has its own mistakes.
+
+| Model | Agrees on the 32 accepted | Accepts of the other 18 | Same child in the box | Median box overlap | Dog found, of 29 | Seconds a picture |
+|---|---|---|---|---|---|---|
+| Haiku | 18 | 9 | 96 of 96 | 0.76 | 16 | 23 |
+| Sonnet | 25 | 11 | 96 of 96 | 0.79 | 23 | 16 |
+| **Opus** | **27** | 9 | 96 of 96 | **0.82** | **25** | 19 |
+
+Haiku's row is from the first run, before the wording change below; Sonnet's and Opus's are
+from the second. No model ever boxed the wrong child. They differ in how well the box fits:
+
+- **Haiku** lost heads. Four of its boxes held a body with no head, and it refused faces that
+  are plainly visible.
+- **Sonnet** drew loose boxes that took in a raised arm or a prop, so three accepted pictures
+  were refused for targets overlapping by more than 25%. It also once answered with a draft,
+  the word "Correction" and a second answer; `loose_json` reads the last object for that reason.
+- **Opus** drew the tightest boxes and is the default (`MODEL` in `tools/claude_vision.py`;
+  `SCENE_CLAUDE_MODEL` overrides it).
+
+Three things to know when a verdict looks odd:
+
+- **Claude reads "mostly whole" of the drawing, and Gemini reads it of the crop.** In the
+  first run Opus refused five accepted pictures for a child drawn waist-up behind a table or
+  a book. `CLAUDE_MEANS` in `tools/scene-regions.py` now tells the Claude door what the word
+  is for, and three of the five came back. The fal question is unchanged.
+- **Claude is stricter about look-alikes.** Three of Opus's five disagreements are a
+  background child between half and four fifths of one of the cast's height. The threshold is
+  the same (`LOOKALIKE_MIN_HEIGHT`); Claude nominates more figures.
+- **A borderline picture can change verdict between runs.** Four of Opus's 50 verdicts changed
+  between the two runs for reasons other than the wording: a look-alike near half height, a
+  child at the height floor, a box edge. A refusal still costs nothing but that candidate.
+
+The nine pictures Opus accepted that fal had not were each looked at with the boxes drawn on
+them. Two were refused under the gutter rule removed on 2026-10-27, two for the leotard rule
+changed on 2026-11-08, one by a fal call that returned nothing readable, and one was never
+judged because the fal call failed. Three are borderline in the ways listed above.
 
 ## 5. Costs, the cap and the ledger
 
 | Item | Cost | Source |
 |---|---|---|
+| One GPT Image 2.5 picture | about $0.065 (estimate) | `tools/fal_api.py` |
 | One gpt-image-2 picture | $0.053 | `tools/fal_api.py` |
 | One nano-banana-2 picture | $0.12 | `tools/fal_api.py` |
 | One nano-banana-pro picture | $0.15 | `tools/fal_api.py` |
-| One finder pass | about $0.003 (order of magnitude) | `tools/fal_api.py` `VISION_PRICE` |
+| One finder request on fal | $0.01 (fal's model page, 2026-11-13) | the ledger records it at `VISION_PRICE`, $0.003, which is too low |
+| One finder request on Claude | $0, plan usage | `tools/claude_vision.py` |
 | One activity-writer call | about $0.002 | `tools/fal_api.py` `TEXT_MODELS` |
-| A weekly pair, including the finder passes | about $0.20 | [scene-prompting-review.md](scene-prompting-review.md) §6 |
+| A pair with the Claude finder | about $0.14 | 2 × 0.065 + writer and director |
+| A pair with the fal finder | about $0.28 | the same, plus about 7 requests a picture |
 
-A weekly pair is one gpt-image-2 picture and one nano-banana-2 picture, two finder passes on
-each, and one writer call: 0.053 + 0.12 + 4 × 0.003 + 0.002 ≈ $0.19.
+A pair is two GPT Image 2.5 pictures, two writer calls and one director call. The finder
+makes about seven requests a picture on fal (locate, verify, the
+dog, and one per look-alike candidate) and four or five on Claude.
+
+**The ledger understates fal vision.** `db/fal-ledger.jsonl` prices a vision request at
+`VISION_PRICE`, a placeholder from before fal published a price. Read fal's dashboard for
+what the finder cost, not the ledger.
 
 **The cap.** `scenes.weeklyBudgetUsd` in `household.json` caps spending. It defaults to `null`,
 which means no cap, and the example household sets `1.0`. `scene-week.py` checks the cap
@@ -145,6 +225,10 @@ the example household prints:
 ```
 budget  : spent $0.00 of $1.00 this week, this run $0.360 (pictures $0.346, finder $0.012, writer $0.002)
 ```
+
+With `scenes.finder` set to `"claude"` the finder term is $0.000, because nothing the Claude
+door does is billed by fal. With the fal finder the projection uses the ledger's `VISION_PRICE`
+and two requests a picture, so it is lower than what fal will bill.
 
 If the run would go over the cap, `scene-week.py` draws nothing and exits with status 3. The
 timer does not retry a 3 or a refusal (1), because a retry would only pay again

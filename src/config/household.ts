@@ -40,6 +40,9 @@ export const SCENE_MODES = ['off', 'static', 'generated'] as const;
 export type SceneMode = (typeof SCENE_MODES)[number];
 export const SCENE_PROVIDERS = ['fal', 'nvidia', 'nous'] as const;
 export type SceneProvider = (typeof SCENE_PROVIDERS)[number];
+/** Who looks at a drawn picture (tools/scene-regions.py). `claude` is the `claude` CLI on the host. */
+export const SCENE_FINDERS = ['fal', 'nous', 'claude'] as const;
+export type SceneFinder = (typeof SCENE_FINDERS)[number];
 /** Where the children's activities come from: an AI writer held to code guardrails, or the table. */
 export const SCENE_ACTIVITY_SOURCES = ['written', 'table'] as const;
 export type SceneActivitySource = (typeof SCENE_ACTIVITY_SOURCES)[number];
@@ -65,6 +68,8 @@ export interface PetConfig {
 export interface SceneSettings {
   readonly mode: SceneMode;
   readonly provider: SceneProvider;
+  /** Who looks at a drawn picture. `null` = follows `provider` (nous, otherwise fal). */
+  readonly finder: SceneFinder | null;
   /** `null` = every id in the taste table; otherwise an allowlist (validated by the tools). */
   readonly styles: readonly string[] | null;
   readonly settings: readonly string[] | null;
@@ -113,6 +118,7 @@ export const DEFAULT_HOUSEHOLD: HouseholdConfig = {
   scenes: {
     mode: 'generated',
     provider: 'fal',
+    finder: null,
     styles: null,
     settings: null,
     premises: ['plain'],
@@ -247,7 +253,7 @@ function parsePets(v: unknown): Field<PetConfig[]> {
   return errors.length > 0 ? bad(...errors) : ok(out);
 }
 
-const SCENE_KEYS = ['mode', 'provider', 'styles', 'settings', 'premises', 'weeklyBudgetUsd', 'activities', 'director', 'shareTitles'] as const;
+const SCENE_KEYS = ['mode', 'provider', 'finder', 'styles', 'settings', 'premises', 'weeklyBudgetUsd', 'activities', 'director', 'shareTitles'] as const;
 
 function isStringList(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string' && x.length > 0);
@@ -259,6 +265,7 @@ function parseScenes(v: unknown): Field<SceneSettings> {
   const d = DEFAULT_HOUSEHOLD.scenes;
   const mode = 'mode' in v ? v['mode'] : d.mode;
   const provider = 'provider' in v ? v['provider'] : d.provider;
+  const finder = 'finder' in v ? v['finder'] : d.finder;
   const styles = 'styles' in v ? v['styles'] : d.styles;
   const settings = 'settings' in v ? v['settings'] : d.settings;
   const premises = 'premises' in v ? v['premises'] : d.premises;
@@ -271,6 +278,9 @@ function parseScenes(v: unknown): Field<SceneSettings> {
   }
   if (typeof provider !== 'string' || !(SCENE_PROVIDERS as readonly string[]).includes(provider)) {
     errors.push(`scenes.provider: must be one of ${SCENE_PROVIDERS.join(', ')}`);
+  }
+  if (finder !== null && (typeof finder !== 'string' || !(SCENE_FINDERS as readonly string[]).includes(finder))) {
+    errors.push(`scenes.finder: must be null or one of ${SCENE_FINDERS.join(', ')}`);
   }
   if (styles !== null && !isStringList(styles)) errors.push('scenes.styles: must be null or a list of ids');
   if (settings !== null && !isStringList(settings)) errors.push('scenes.settings: must be null or a list of ids');
@@ -289,6 +299,7 @@ function parseScenes(v: unknown): Field<SceneSettings> {
   return ok({
     mode: mode as SceneMode,
     provider: provider as SceneProvider,
+    finder: finder as SceneFinder | null,
     styles: styles === null ? null : [...(styles as string[])],
     settings: settings === null ? null : [...(settings as string[])],
     premises: [...(premises as string[])],

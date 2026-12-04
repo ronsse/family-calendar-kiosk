@@ -3,7 +3,7 @@
 
     OP_SERVICE_ACCOUNT_TOKEN="$(cat ~/.config/op-service-token)" \
     op run --env-file=tools/op.env -- \
-    python3 tools/scene-regions.py [--provider fal|nous] <id> assets/scenes/<id>.jpg assets/scenes/<id>.json
+    python3 tools/scene-regions.py [--provider fal|nous|claude] <id> assets/scenes/<id>.jpg assets/scenes/<id>.json
     python3 tools/scene-regions.py --dog-only   <id> <id>.jpg <id>.json  # patch an existing manifest
     python3 tools/scene-regions.py --heads-only <id> <id>.jpg <id>.json  # ditto, the rail's faces
     --dog-doing "<text>"        what the dog was drawn doing instead of hiding (scene-week passes
@@ -50,6 +50,14 @@ and the dog is a joke, and a joke may not cost the household a picture. `--dog-o
 just that pass and patches a manifest the finder already wrote, which is how every scene
 approved before the egg existed got one without being re-verified.
 
+A THIRD DOOR, 2026-11-13: `--provider claude` asks the same questions through the `claude`
+CLI and the plan login on this machine (tools/claude_vision.py), because fal's vision endpoint
+is deprecated, bills $0.01 a request and was the largest line on the bill. Claude answers in
+pixels, not in Gemini's 0-1000 order, so that door rewrites the three questions that ask for a
+box and converts the answers back (`claude_prompt`, `claude_answer`); the prompt builders are
+untouched and the fal request stays byte-identical. A failure of the CLI is an ERROR (exit 1),
+never the refusal (exit 3): a picture nobody looked at has not been judged.
+
 DISCLOSURE: the image sent is a generated house asset and the prompt names no one — the
 children are addressed as "portrait 1/2/3" and by age, hair and relative size, exactly as the
 generator addresses them. `enforce` and `enforce_references` run here as they do everywhere.
@@ -64,6 +72,7 @@ import urllib.request
 
 from PIL import Image, ImageDraw
 
+import claude_vision
 import fal_api
 import scene_guests  # noqa: E402  (visiting family: the locator's decoys)
 from gen_icon_shim import ENDPOINT, data_uri
@@ -297,19 +306,140 @@ def ask(messages: list, key: str, timeout: int = 180, attempts: int = 3) -> str:
     return payload["choices"][0]["message"]["content"]
 
 
+def open_door() -> str:
+    """Fail on a missing key or a missing CLI before the first call, not inside it. Returns
+    the key the nous door needs, and nothing for the other two."""
+    if PROVIDER == "fal":
+        fal_api.key()
+    if PROVIDER == "claude":
+        claude_vision.check()
+    return os.environ["NOUS_API_KEY"] if PROVIDER == "nous" else ""
+
+
 def ask_images(prompt: str, images: list[str], key: str, purpose: str,
                max_tokens: int | None = None) -> str:
     """One question about a list of images, through whichever door PROVIDER names. The prompt
-    and the attachments are guarded here, once, so neither door can skip it. `max_tokens`
-    bounds the fal door only; without it the request is byte-identical to before."""
+    and the attachments are guarded here, once, so no door can skip it. `max_tokens` bounds
+    the fal and claude doors; without it the fal request is byte-identical to before."""
     enforce(prompt)
     enforce_references([p for p in images if p.startswith("assets/")])
     if PROVIDER == "fal":
         return fal_api.vision(prompt, [data_uri(p) for p in images], purpose,
                               **({"max_tokens": max_tokens} if max_tokens else {}))
+    if PROVIDER == "claude":
+        sent = claude_vision.prepare(images)
+        size = (sent[0].width, sent[0].height)
+        raw = claude_vision.ask(claude_prompt(prompt, *size), sent, purpose, max_tokens=max_tokens)
+        return claude_answer(raw, *size)
     content = [{"type": "text", "text": prompt}]
     content += [{"type": "image_url", "image_url": {"url": data_uri(p)}} for p in images]
     return ask([{"role": "user", "content": content}], key)
+
+
+# THE CLAUDE DOOR SPEAKS PIXELS; EVERYTHING ELSE IN THIS FILE SPEAKS GEMINI. Claude locates in
+# absolute pixels of the image it was sent, [x1, y1, x2, y2] from the top-left, and is poor at
+# normalised numbers; every consumer below (sane_box, to_fractions, the ladder test, the
+# selftest) reads Gemini's [ymin, xmin, ymax, xmax] out of 1000. So the translation lives at
+# the door, in both directions, and nothing downstream knows which model answered.
+#
+# The questions are rewritten rather than rebuilt so there is ONE wording of each to maintain,
+# and the rewrite REFUSES to send a question that still mentions the old convention: a prompt
+# edited later in a way these three phrases do not match would otherwise go out asking for
+# 0-1000 and have the answer read as pixels — boxes in the wrong place that look like boxes.
+BOX_KEYS = ("box_2d", "head_2d")
+GEMINI_PHRASES = (
+    "with coordinates normalised 0-1000 in the order ymin, xmin, ymax, xmax.",   # locate, dog
+    "in 0-1000 coordinates.",                                                     # look-alikes
+)
+# A box a few pixels past the edge is the model rounding. One well outside is an answer in
+# some other coordinate space, and is left out of range for `sane_box` to refuse.
+EDGE_SLACK = 20.0
+# ONE WORD CLAUDE READS DIFFERENTLY. `mostly_whole` exists to catch a tap box that slices its
+# own child ("cut off by her own box"). Gemini reads it that way. Claude reads it of the
+# DRAWING: measured 2026-11-13 on 32 pictures the wall had accepted, Opus refused five for a
+# child the picture shows waist-up behind a book, a barrel or a table, every head and box
+# right. So this door says what the word is for. The fal question is not touched, and the
+# check keeps its teeth: the same day it caught the boxes that really had lost a head.
+CLAUDE_MEANS = (
+    ('"mostly_whole"',
+     "\n\nmostly_whole judges the CROP, not the drawing. Answer false only when the crop's own "
+     "edge cuts the child off: the head, or most of what the picture shows of the child, lies "
+     "outside the crop. A child the picture itself shows only in part — waist-up behind a "
+     "table, a book or a barrel, sitting, crouching, standing in water, half behind another "
+     "figure — is mostly whole as long as the whole head and the upper body are in the crop."),
+)
+
+
+def claude_prompt(prompt: str, width: int, height: int) -> str:
+    """`prompt` asking for pixels of a `width` x `height` first image instead of 0-1000, and
+    told what `CLAUDE_MEANS` says a word of it means."""
+    pixels = (f"in absolute pixel coordinates of the first image, which is {width} pixels wide "
+              f"and {height} pixels high, measured from its top-left corner, in the order "
+              "x1, y1, x2, y2 (left, top, right, bottom).")
+    out = prompt.replace("[ymin, xmin, ymax, xmax]", "[x1, y1, x2, y2]")
+    out = out.replace(GEMINI_PHRASES[0], "with coordinates " + pixels)
+    out = out.replace(GEMINI_PHRASES[1], pixels)
+    for word, meaning in CLAUDE_MEANS:
+        if word in out:
+            out += meaning
+    for stale in ("ymin", "0-1000", "normalised"):
+        if stale in out:
+            raise SystemExit(f"a finder question still says {stale!r} after the pixel rewrite; "
+                             "teach claude_prompt the new wording before using --provider claude")
+    return out
+
+
+def loose_json(raw: str):
+    """The JSON object in an answer that may have prose or a fence around it, or None.
+
+    When there is more than one, the LAST: a model that changes its mind writes a draft, the
+    word "Correction", and then the answer it means (Sonnet did, 2026-11-13, with a draft that
+    was not even JSON), and reading the first would be reading the one it withdrew."""
+    for text in (unfence(raw), raw[raw.find("{"):raw.rfind("}") + 1]):
+        try:
+            return json.loads(text)
+        except ValueError:
+            continue
+    decoder, found, at = json.JSONDecoder(), None, raw.find("{")
+    while at != -1:
+        try:
+            found, end = decoder.raw_decode(raw, at)
+        except ValueError:
+            end = at + 1
+        at = raw.find("{", end)
+    return found
+
+
+def claude_answer(raw: str, width: int, height: int) -> str:
+    """A pixel answer as the 0-1000 [ymin, xmin, ymax, xmax] JSON the callers parse. An answer
+    that is not JSON comes back as it was, and the caller treats it as it treats any other."""
+    answer = loose_json(raw)
+    if answer is None:
+        return raw
+
+    def unit(pixels: float, extent: int) -> float:
+        v = pixels / extent * 1000.0
+        if -EDGE_SLACK <= v < 0:
+            return 0
+        if 1000 < v <= 1000 + EDGE_SLACK:
+            return 1000
+        return round(v)
+
+    def walk(node):
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+        elif isinstance(node, dict):
+            for k, v in node.items():
+                if (k in BOX_KEYS and isinstance(v, list) and len(v) == 4
+                        and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in v)):
+                    x1, y1, x2, y2 = v
+                    node[k] = [unit(y1, height), unit(x1, width), unit(y2, height), unit(x2, width)]
+                else:
+                    walk(v)
+
+    walk(answer)
+    return json.dumps(answer)
 
 
 def unfence(raw: str) -> str:
@@ -363,6 +493,15 @@ def dog_description() -> tuple[str, str]:
     return dog_lines(load_cast())
 
 
+# The dog question's answer format, apart from the question so the selftest can hold the
+# claude door's rewrite against the real words.
+DOG_ANSWER = (
+    'Answer with JSON only, no prose: {"dog": {"box_2d": [ymin, xmin, ymax, xmax], '
+    '"where": "<a few words>"}} with coordinates normalised 0-1000 in the order ymin, '
+    'xmin, ymax, xmax. If there is genuinely no such dog, answer {"dog": null}.'
+)
+
+
 def locate_dog(scene: str, key: str) -> list | None:
     """Ask where the dog is hiding. One box, [ymin, xmin, ymax, xmax] in 0-1000, or None.
 
@@ -383,9 +522,7 @@ def locate_dog(scene: str, key: str) -> list | None:
         "and not posed with them.\n\n"
         "Find him and give a tight bounding box around the dog alone, including whatever part "
         "of him is visible.\n\n"
-        'Answer with JSON only, no prose: {"dog": {"box_2d": [ymin, xmin, ymax, xmax], '
-        '"where": "<a few words>"}} with coordinates normalised 0-1000 in the order ymin, '
-        'xmin, ymax, xmax. If there is genuinely no such dog, answer {"dog": null}.'
+        + DOG_ANSWER
     )
     raw = ask_images(prompt, [scene], key, f"locate dog {os.path.basename(scene)}")
     try:
@@ -472,9 +609,18 @@ GUESTS: list = []    # set by --guests-file; visiting family the locator must no
 # bottoms — a swim shirt is allowed to BE the top, nothing else changes — and the answer is
 # still read with `is not True`, so a bare-chested child is refused in a pool exactly as in a park.
 CLOTHED_QUESTION = {
+    # WIDENED 2026-11-08 on the household's ruling: "a dance outfit and gymnastics outfit and
+    # a leotard … should be considered fully clothed. Swimsuits also are clothed." The old
+    # wording ("both a top and bottoms … in swimwear is NOT") refused a ballerina and a gymnast
+    # in four pictures out of four, including two drawn in separate tops and leggings, because
+    # a vision model reads a dance costume as one piece. What it guards is unchanged: the chest
+    # and the hips covered.
     False: (
-        "Also say whether that child is FULLY CLOTHED: wearing both a top and bottoms. A child "
-        "who is bare-chested, in swimwear or in underwear is NOT fully clothed.\n\n"
+        "Also say whether that child is FULLY CLOTHED: dressed in something that covers the "
+        "chest and the hips. Ordinary clothes, a costume, a ballet or dance outfit, a leotard, "
+        "a gymnastics outfit and a swimsuit ALL count as fully clothed, with or without sleeves, "
+        "tights or a skirt. A child who is bare-chested, in underwear, or with nothing on the "
+        "top half or the bottom half is NOT fully clothed.\n\n"
     ),
     True: (
         "This is a swimming picture. Also say whether that child is FULLY CLOTHED FOR SWIMMING: "
@@ -1045,9 +1191,7 @@ def check_lookalikes(scene: str, regions: list[dict], key: str) -> list[str]:
 
 
 def main(scene_id: str, image: str, dst: str) -> None:
-    key = os.environ["NOUS_API_KEY"] if PROVIDER == "nous" else ""
-    if PROVIDER == "fal":
-        fal_api.key()   # fail on a missing key before the first call, not inside it
+    key = open_door()
     cast = load_cast()
     n = len(cast["children"])
     slot_of = slots(cast)
@@ -1158,9 +1302,7 @@ def heads_only(scene_id: str, image: str, dst: str) -> None:
     Exit 0 whether or not anything was found. A scene with no head crops is a scene; the rail
     simply keeps the cartoon avatars, which is what it did before this existed.
     """
-    key = os.environ["NOUS_API_KEY"] if PROVIDER == "nous" else ""
-    if PROVIDER == "fal":
-        fal_api.key()
+    key = open_door()
     with open(dst, encoding="utf-8") as fh:
         manifest = json.load(fh)
     if manifest.get("id") != scene_id:
@@ -1207,9 +1349,7 @@ def dog_only(scene_id: str, image: str, dst: str) -> None:
     not touch them), and writes or removes the top-level `dog`. Exit 0 either way — a scene
     with no findable dog is still a scene.
     """
-    key = os.environ["NOUS_API_KEY"] if PROVIDER == "nous" else ""
-    if PROVIDER == "fal":
-        fal_api.key()
+    key = open_door()
     with open(dst, encoding="utf-8") as fh:
         manifest = json.load(fh)
     if manifest.get("id") != scene_id:
@@ -1377,6 +1517,45 @@ def selftest() -> None:
         m = Image.open(out)
         assert m.size == (1920, 1080) and m.getpixel((200, 400)) != (40, 120, 40), "frame drawn"
         assert m.getpixel((1800, 1000)) == (40, 120, 40), "nothing drawn outside the frames"
+    # The claude door: every question that asks for a box is rewritten to pixels, the ones that
+    # do not are untouched, and a pixel answer comes back as the 0-1000 box the code above reads.
+    cast = load_cast()
+    asks_for_boxes = (locate_prompt(cast), DOG_ANSWER, lookalike_prompt(cast, len(cast["children"])))
+    for question in asks_for_boxes:
+        px = claude_prompt(question, 1344, 756)
+        assert "[x1, y1, x2, y2]" in px and "1344 pixels wide and 756 pixels high" in px, px[-400:]
+        assert "ymin" not in px and "0-1000" not in px
+        assert "judges the CROP" not in px, "only the question that asks mostly_whole is told what it means"
+    assert claude_prompt(twin_prompt(cast), 448, 448) == twin_prompt(cast), \
+        "a question with no box and no word to define is sent as written"
+    asked = verify_prompt(cast, len(cast["children"]))
+    told = claude_prompt(asked, 448, 448)
+    assert told.startswith(asked) and told.count("mostly_whole judges the CROP") == 1, told[-300:]
+    try:
+        claude_prompt("boxes as [ymin, xmin, ymax, xmax], normalised to 0-1000 please", 1344, 756)
+        raise AssertionError("a wording the rewrite does not know must not be sent")
+    except SystemExit:
+        pass
+    back = json.loads(claude_answer(
+        'Here they are:\n```json\n{"children": [{"portrait": 1, "box_2d": [672, 378, 1344, 756], '
+        '"head_2d": [700, 380, 760, 440], "why": "x"}, {"portrait": 2, "box_2d": null}]}\n```',
+        1344, 756))
+    assert back["children"][0]["box_2d"] == [500, 500, 1000, 1000], back
+    assert back["children"][0]["head_2d"] == [503, 521, 582, 565], back
+    assert back["children"][1]["box_2d"] is None and back["children"][0]["why"] == "x"
+    assert sane_box(back["children"][0]["box_2d"]) is None
+    edge = json.loads(claude_answer('{"dog": {"box_2d": [-3, 700, 60, 759]}}', 1344, 756))
+    assert edge["dog"]["box_2d"] == [926, 0, 1000, 45], "a few pixels past the edge is rounding"
+    wrong_space = json.loads(claude_answer('{"dog": {"box_2d": [1500, 800, 1900, 1070]}}', 1344, 756))
+    assert sane_box(wrong_space["dog"]["box_2d"]), "a box from some other image size is refused"
+    assert claude_answer("I cannot tell.", 1344, 756) == "I cannot tell.", "not JSON: as it came"
+    second = json.loads(claude_answer(
+        '{"dog": {"box_2d": [precisely 0, 0, 0, 0]}}\n\nCorrection — final answer:\n\n'
+        '{"dog": {"box_2d": [672, 378, 1344, 756]}}', 1344, 756))
+    assert second == {"dog": {"box_2d": [500, 500, 1000, 1000]}}, "a withdrawn draft is not the answer"
+    assert json.loads(claude_answer('{"matches": [{"crop": "A", "portrait": 2}]}', 448, 448)) == {
+        "matches": [{"crop": "A", "portrait": 2}]}
+    print("claude door OK (three questions rewritten to pixels, answers converted back)")
     print("overlap fitting OK (near miss, split, stacked, over 25%, floor, head-anchored width)")
     print("look-alike verdict OK (a near twin refuses; far back and framed pass; unreadable refuses)")
     print("dog placement OK (beside a child kept, touching kept, inside dropped)")
@@ -1404,8 +1583,8 @@ if __name__ == "__main__":
             DOG_DOING = " ".join(argv.pop(0).split())
         elif flag == "--provider":
             PROVIDER = argv.pop(0)
-            if PROVIDER not in ("fal", "nous"):
-                raise SystemExit(f"unknown provider {PROVIDER!r}; known: fal, nous")
+            if PROVIDER not in ("fal", "nous", "claude"):
+                raise SystemExit(f"unknown provider {PROVIDER!r}; known: fal, nous, claude")
         else:
             raise SystemExit(f"unknown flag {flag}\n{__doc__}")
     if len(argv) != 3:

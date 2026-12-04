@@ -1015,14 +1015,16 @@ export function sceneDecisions(
  * Generated scenes are named by the pipeline as `{year}w{week}-{setting}-{model}` — which is a
  * perfect file name and, cut to "2026w38-lante…" in a 220px column, tells a reviewer nothing.
  * The setting is the title ("Lantern night market"); the week and the model are the detail,
- * because two candidates a week differ ONLY by model and the approver has to be able to say
- * which one she chose. Baseline art has no week: its detail says so.
+ * because two candidates of one brief differ ONLY by model and the approver has to be able to
+ * say which one she chose. The Wednesday run's ids carry a `b` after the week (`2026w46b-…`);
+ * it is the same week to a person, so it is read and not shown. Baseline art has no week: its
+ * detail says so.
  */
 export function sceneLabel(scene: Pick<SceneCatalogEntry, 'id' | 'source'>): {
   title: string;
   detail: string;
 } {
-  const m = /^(\d{4})w(\d{2})-(.+?)(?:-(gpt|nb2))?$/.exec(scene.id);
+  const m = /^(\d{4})w(\d{2})b?-(.+?)(?:-(gpt25|gpt|nb2|nbpro|flux))?$/.exec(scene.id);
   if (m === null || scene.source === 'baseline') {
     return { title: words(scene.id), detail: scene.source === 'baseline' ? HOUSE_ART_WORD : '' };
   }
@@ -1060,7 +1062,15 @@ function plural(n: number, unit: string): string {
 }
 
 const HOUSE_ART_WORD = 'House picture';
-const MODEL_WORD: Record<string, string> = { gpt: 'GPT', nb2: 'Banana' };
+// The id suffixes tools/scene-week.py's SHORT table writes. One missing here is not an error:
+// the suffix stays on the title, which is how `-gpt25` read until 2026-11-13.
+const MODEL_WORD: Record<string, string> = {
+  gpt25: 'GPT 2.5',
+  gpt: 'GPT',
+  nb2: 'Banana',
+  nbpro: 'Banana Pro',
+  flux: 'FLUX',
+};
 
 function words(slug: string): string {
   const spaced = slug.replace(/[-_]+/g, ' ').trim();

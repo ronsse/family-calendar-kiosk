@@ -13,6 +13,7 @@
   "scenes": {
     "mode": "generated",
     "provider": "fal",
+    "finder": null,
     "styles": null,
     "settings": null,
     "premises": ["plain"],

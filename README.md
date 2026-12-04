@@ -39,7 +39,7 @@ Each week the wall shows a new illustrated scene of your children, and each chil
   </tr>
 </table>
 
-The setting, the drawing style, the camera and what each child is doing change every week. A few weeks are a special kind of picture: a seek-and-find crowd, a cutaway house, or the children as giants or as mouse-sized. These samples were drawn from the example household's three invented children by `openai/gpt-image-2/edit` and `fal-ai/nano-banana-2/edit` on fal.ai, for $0.05 to $0.12 each. [docs/scenes.md](docs/scenes.md) has the styles, the models and the rules a picture must pass.
+The setting, the drawing style, the camera and what each child is doing change every week. A few weeks are a special kind of picture: a seek-and-find crowd, a cutaway house, or the children as giants or as mouse-sized. These samples were drawn from the example household's three invented children by `openai/gpt-image-2/edit` and `fal-ai/nano-banana-2/edit` on fal.ai, for $0.05 to $0.12 each; the default model today is `openai/gpt-image-2.5/flare/edit`, at about $0.07. [docs/scenes.md](docs/scenes.md) has the styles, the models and the rules a picture must pass.
 
 <img src="docs/images/dog-sheet.png" width="420" alt="The dog's sheet: pet chores he is asking for on one side, things he did this week on the other">
 

@@ -77,6 +77,17 @@ export function isOverdue(chore: ChoreAssignmentView, nowLocal: LocalTime | stri
 }
 
 /**
+ * Is this one of the dog's own asks, and nothing a child owes or earns?
+ *
+ * A `pet` extra that pays nothing ("Play fetch with me") is him asking for company. It lives on
+ * HIS sheet and nowhere on a child's board: there it read as an unpaid chore sitting in the list
+ * of jobs that earn (household, 2026-11-26). A pet extra that PAYS is work and stays on both.
+ */
+export function isDogsOwn(chore: Pick<ChoreAssignmentView, 'category' | 'kind' | 'points'>): boolean {
+  return chore.category === 'pet' && chore.kind === 'extra' && chore.points === 0;
+}
+
+/**
  * One child's chores of one kind, in board order, each marked for lateness.
  *
  * `superseded` is NOT on the board. It is a terminal, non-paying state — the loser of a
@@ -100,6 +111,7 @@ export function boardChores(
   for (const chore of chores ?? []) {
     if (chore.childId !== childId) continue;
     if (chore.kind !== kind) continue;
+    if (isDogsOwn(chore)) continue;
     if (chore.state === 'superseded') continue;
     out.push({ chore, overdue: isOverdue(chore, nowLocal) });
   }
@@ -164,6 +176,7 @@ export function choreProgress(
   for (const chore of chores ?? []) {
     if (chore.childId !== childId) continue;
     if (chore.kind !== kind) continue;
+    if (isDogsOwn(chore)) continue;
     // A superseded chore is not work this child can still do, so it is not in the denominator.
     // Left in, a child who lost one race would have a ring that could never fill.
     if (chore.state === 'superseded') continue;
@@ -186,5 +199,5 @@ export function hasKind(
   childId: string,
   kind: ChoreKind,
 ): boolean {
-  return (chores ?? []).some((c) => c.childId === childId && c.kind === kind);
+  return (chores ?? []).some((c) => c.childId === childId && c.kind === kind && !isDogsOwn(c));
 }

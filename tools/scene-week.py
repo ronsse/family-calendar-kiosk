@@ -30,7 +30,8 @@ describes a new one), a style, a camera and a premise. A book fair on the calend
 fair on the wall without anybody typing `--setting`; a quiet week is offered a shortlist drawn
 at random, so it is not the same place every time. `scenes.director: "rotation"` or
 `--no-director` puts back the old arithmetic, and it is also the fallback whenever the director
-is unreachable or refused twice.
+is unreachable or refused on every attempt (four; each is kept in the attempt log,
+`python3 tools/scene_director.py --log`).
 
 WHAT STAYS DETERMINISTIC is everything AFTER the choice. The decision is frozen to
 db/scene-director/<run>.json and a retry reads it; the seed is the run and the scene; the
@@ -51,8 +52,9 @@ to, are more different from each other than two seeds of one model would be, and
 Sunday review into a CHOICE rather than a verdict. Each goes through the region finder on its
 own; whatever passes is offered. `--candidates 1` is the old behaviour.
 
-COST: about $0.05 (gpt-image-2) + $0.12 (nano-banana-2) for the pictures plus a cent or two
-for the vision passes — roughly $0.20 a week, $10 a year. The free NVIDIA path is NOT usable
+COST: two pictures on GPT Image 2.5 since 2026-11-13, about $0.065 each by fal's price table
+(an estimate; fal returns no cost), so about $0.13 a run and two runs a week. Before that a
+pair was gpt-image-2 ($0.05) and nano-banana-2 ($0.12). The free NVIDIA path is NOT usable
 here: FLUX.1-dev cannot hold the cast (CLAUDE.md, measured 2026-09-11). `--provider nvidia`
 is still wired for anything where identity does not matter, and `--provider nous` still works
 when that account has credit.
@@ -89,17 +91,31 @@ import scene_director  # noqa: E402  (a text model chooses the run's picture; ro
 import scene_guests  # noqa: E402  (visiting family, from db/guests.json and the calendar)
 import scene_dog  # noqa: E402  (what the dog is up to: hiding, or busy with his own fun)
 import household_config  # noqa: E402  (db/household.json: the household's scene preferences)
+import claude_vision  # noqa: E402  (the claude finder's door: asked once before any spend)
 from scene_cast import cast_fits, fill_children, load_cast  # noqa: E402
 
 # The API keys each provider needs, from the ENVIRONMENT only. They used to be read here with
 # `op read` and a hardcoded vault path; the timer now wraps this script in
 # `op run --env-file=tools/op.env`, so a second household brings its own references and this
-# file names no vault. NVIDIA draws but the finder runs on fal, hence both.
+# file names no vault. One list for who DRAWS and one for who LOOKS (the finder): NVIDIA draws
+# and fal looks, hence both. The claude finder has no key here on purpose: it runs on the CLI's
+# own login, and `claude_vision.check(live=True)` is what proves that login answers.
 NEEDED_KEYS = {
     "fal": ("FAL_KEY",),
     "nous": ("NOUS_API_KEY",),
-    "nvidia": ("NVIDIA_API_KEY", "FAL_KEY"),
+    "nvidia": ("NVIDIA_API_KEY",),
 }
+FINDER_KEYS = {
+    "fal": ("FAL_KEY",),
+    "nous": ("NOUS_API_KEY",),
+    "claude": (),
+}
+
+
+def finder_for(provider: str, chosen: str | None) -> str:
+    """Who looks at the picture. Unset, it follows who drew it, as it did before there was a
+    choice: nous looks at what nous drew, fal at everything else."""
+    return chosen or ("nous" if provider == "nous" else "fal")
 
 # What a prompt-reaching table field may no longer say: a child count written as a word. Those
 # became tokens (`{the_children}`, `{count}`, `{all_of_them}` — scene_cast.fill_children) on
@@ -135,7 +151,7 @@ def parse_week(text: str) -> dt.date:
 def choose(monday: dt.date, forced: str | None = None,
            forced_style: str | None = None,
            forced_camera: str | None = None, avoid: list[str] = (),
-           exclude: list[str] = ()) -> tuple[dict, dict, dict]:
+           exclude: list[str] = (), taken: list[str] = ()) -> tuple[dict, dict, dict]:
     """Style, setting and CAMERA for a week — a pure function of the date, deliberately.
 
     A re-run after a failed generation must produce the SAME brief, or "try it again" would
@@ -163,6 +179,10 @@ def choose(monday: dt.date, forced: str | None = None,
     them unless that would leave nothing in season; `exclude` is never chosen (the run's other
     picture). Still a pure function of its arguments, so a retry is the same brief as long as
     the caller leaves the run's own pictures out of `avoid`.
+
+    THEMES (2026-11-12): `taken` is the settings whose KIND of place the wall has had in the
+    last few months (`scene_memory.step_past`). It is stepped past BEFORE `avoid`, so recency
+    chooses among fresh themes and never trades a fresh theme for a stale one.
     """
     _, week, _ = monday.isocalendar()
     pin_style = next((x for x in STYLES if x["id"] == forced_style), None)
@@ -182,6 +202,7 @@ def choose(monday: dt.date, forced: str | None = None,
         # and look like a model failure rather than a data one.
         raise SystemExit(f"no setting is in season for month {monday.month}; fix scene-settings.json")
     eligible = [s for s in eligible if s["id"] not in exclude] or eligible
+    eligible = [s for s in eligible if s["id"] not in taken] or eligible
     eligible = [s for s in eligible if s["id"] not in avoid] or eligible
     eligible.sort(key=lambda s: s["id"])
     at = week % len(eligible)
@@ -348,7 +369,7 @@ def apply_preferences(cfg: dict, forced: dict) -> str | None:
 
 
 def budget(cfg: dict, provider: str, models: list[str | None],
-           text_calls: int = 0, director_calls: int = 0) -> tuple[str, bool]:
+           text_calls: int = 0, director_calls: int = 0, finder: str = "fal") -> tuple[str, bool]:
     """The `budget :` line, and whether this run is over the household's weekly cap.
 
     fal has no balance API, so the cap is enforced against the ledger every fal call already
@@ -357,7 +378,8 @@ def budget(cfg: dict, provider: str, models: list[str | None],
     again) and two vision passes per candidate (locate, then verify), plus one text call per scene
     whose written activities are not yet frozen (`text_calls`: the writer runs once per BASE id,
     and both candidates of the pair draw the set it froze), plus the director's one call when it
-    is still to come (`director_calls`)."""
+    is still to come (`director_calls`). A finder that is not fal spends nothing fal can bill:
+    the claude one runs on the host's own login."""
     cap = cfg.get("weeklyBudgetUsd")
     if cap is None:
         return "uncapped", False
@@ -368,7 +390,7 @@ def budget(cfg: dict, provider: str, models: list[str | None],
     since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)
     spent = fal_api.spent_since(since)
     pictures = 2 * sum(fal_api.MODELS[m]["price"] for m in models if m in fal_api.MODELS)
-    finder = 2 * len(models) * fal_api.VISION_PRICE
+    finder = 2 * len(models) * fal_api.VISION_PRICE if finder == "fal" else 0.0
     text_price = fal_api.TEXT_MODELS[fal_api.TEXT_MODEL]["price"]
     writer = text_calls * text_price
     director = director_calls * text_price
@@ -382,7 +404,7 @@ def budget(cfg: dict, provider: str, models: list[str | None],
 
 def ask_director(run_id: str, ctx: dict | None, guests: list[dict], cfg: dict, monday: dt.date,
                  wall_rows: list[dict], written_mode: bool, n_children: int,
-                 freeze: bool = True, pictures: int = 1) -> dict | None:
+                 freeze: bool = True, pictures: int = 1, themes: dict | None = None) -> dict | None:
     """The director's decision for this run, or None for the rotation. Everything it may choose
     from is the household's allowlisted tables; everything it is told comes from the frozen brief."""
     table = scene_activities.load()
@@ -405,7 +427,8 @@ def ask_director(run_id: str, ctx: dict | None, guests: list[dict], cfg: dict, m
         premises=PREMISES, places=table.get("places") or {}, wall_rows=wall_rows,
         recent_styles=recent, guests=guests, cast=load_cast(),
         share_titles=bool(cfg.get("shareTitles")), month=monday.month, names=names,
-        freeze=freeze, extra_check=fillable, dog_moods=scene_dog.load(), pictures=pictures)
+        freeze=freeze, extra_check=fillable, dog_moods=scene_dog.load(), pictures=pictures,
+        themes=themes)
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -450,6 +473,14 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="print the brief and stop. Free.")
     ap.add_argument("--provider", default=None, choices=("fal", "nous", "nvidia"),
                     help="default: scenes.provider in db/household.json (fal)")
+    ap.add_argument("--finder", default=None, choices=tuple(FINDER_KEYS),
+                    help="who looks at the drawn picture. default: scenes.finder in "
+                         "db/household.json, and unset that follows --provider")
+    ap.add_argument("--model", default=None,
+                    help="draw every picture of this run on ONE fal model (an id in "
+                         "tools/fal_api.py MODELS), and put its short name in the candidate id, "
+                         "so a run on a model on trial sits beside the ordinary pair instead of "
+                         "replacing it. A person comparing models; the timer never passes it.")
     ap.add_argument("--candidates", type=int, default=2,
                     help="how many pictures to generate, each on a different fal model")
     ap.add_argument("--keep-going", action="store_true",
@@ -481,6 +512,7 @@ def main() -> int:
         print(err, file=sys.stderr)
         return 2
     args.provider = args.provider or cfg["provider"]
+    args.finder = finder_for(args.provider, args.finder or cfg.get("finder"))
     written_mode = cfg.get("activities", "written") == "written"
     premise_forced = args.premise is not None
     if args.premise is None:
@@ -518,6 +550,18 @@ def main() -> int:
         return 2
     week = iso_week(monday)
     run_id = scene_context.run_name(monday, part)
+    # The claude finder has no key to check, so it is ASKED: one tiny question, before anything is
+    # spent, the director's text call included. (2026-11-29: a lapsed login failed the first try
+    # and all four retries, and each try had already called the director, because this question
+    # used to be asked further down.) A CLI that is logged out or over its plan limit is an error
+    # (exit 2, and the timer tries again in half an hour), never a picture drawn that nobody can
+    # look at. A dry run and --write-activities never reach the finder, so they are not asked.
+    if args.finder == "claude" and not (args.dry_run or args.write_activities):
+        try:
+            claude_vision.check(live=True)
+        except SystemExit as err:
+            print(f"the claude finder cannot answer: {err}", file=sys.stderr)
+            return 2
     # THIS RUN'S WEEK. Frozen on first use so a re-run says the same words (the seed already makes
     # the rest of the prompt repeat). Each source that failed says so and the picture does
     # without it; none of them is a reason to have no picture. Read BEFORE the setting is
@@ -534,13 +578,36 @@ def main() -> int:
     # (docs/scene-variety-plan.md F), the director is told them, and the style settle reads it.
     # This run's OWN pictures are left out of "recent", or a retry would step past itself.
     try:
-        wall_rows = scene_memory.wall_scenes()
+        history = scene_memory.wall_history()
+        wall_rows = scene_memory.styled(history)
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as err:
-        wall_rows = None
+        history = wall_rows = None
         wall_error = err
     run_prefix = run_id.lower().replace("-", "") + "-"
     prior_rows = [r for r in wall_rows or [] if not r["id"].startswith(run_prefix)]
-    recent = scene_memory.recent_settings(prior_rows, [s["id"] for s in SETTINGS])
+    # A place the director invented is not in SETTINGS; its frozen decision is what remembers
+    # its name (to read it back out of a scene id) and the theme it was given.
+    declared = scene_director.invented_places()
+    known = [s["id"] for s in SETTINGS] + list(declared)
+    recent = scene_memory.recent_settings(prior_rows, known)
+
+    # THEMES (2026-11-12). The six-recent rule above remembers PLACES, so a library, a book fair
+    # and a bookshop were three different pictures and the household paid for one idea three
+    # times. A theme is the KIND of place, it stays taken for months, and retired pictures and
+    # favourites re-chosen on the panel both count. Measured from the run's own date, so a retry
+    # sees the same themes and is the same brief.
+    theme_table = scene_memory.load_themes()
+    used = scene_memory.used_themes(
+        [r for r in history or [] if not r["id"].startswith(run_prefix)],
+        known, theme_table, monday, declared)
+    themes = {"table": theme_table, "used": used}
+    # What the ROTATION had to give up, for the dry run and for how many pictures it buys: a
+    # run that can only repeat a theme draws ONE picture on one model, not two.
+    theme_notes: list[str] = []
+
+    def stepped(candidates: list[dict]) -> tuple[list[str], str]:
+        return scene_memory.step_past(
+            {s["id"]: scene_director.setting_themes(s, theme_table) for s in candidates}, used)
 
     # TWO DIFFERENT PICTURES A RUN (2026-10-28). The pair used to be one brief drawn by two
     # models — a comparison, settled 2026-09-12 — and the household reported "the same picture
@@ -553,15 +620,32 @@ def main() -> int:
     def rotation(first: dict | None = None) -> tuple[dict, dict, dict] | None:
         """The week-number rotation, stepping past the wall's recent settings and, for the
         second picture, the first one's. None when there is no second setting in season."""
+        in_season = [s for s in SETTINGS if monday.month in s["season"]]
         if first is None:
-            return choose(monday, args.setting, args.style, args.camera, avoid=recent)
-        if not [s for s in SETTINGS if monday.month in s["season"] and s["id"] != first["id"]]:
+            # A person's --setting is a choice already made, theme and all.
+            past, why = ((), "") if args.setting else stepped(in_season)
+            if why:
+                theme_notes.append(why + " — a repeat, so ONE picture this run, on one model")
+            return choose(monday, args.setting, args.style, args.camera, avoid=recent, taken=past)
+        # The second picture is a different PLACE and a different THEME from the first, and one
+        # the wall has not had. The first may be the least-stale repeat when nothing is fresh;
+        # the second never is: with nothing fresh left the run buys one picture, not two.
+        mine = scene_director.setting_themes(first, theme_table)
+        others = [s for s in in_season if s["id"] != first["id"]
+                  and not (mine & scene_director.setting_themes(s, theme_table))]
+        past, why = stepped(others)
+        if theme_notes or why or not others:
+            if not theme_notes:
+                theme_notes.append("no second picture: every other place in season is a theme "
+                                   "the wall has had — ONE picture this run, on one model")
             return None
-        got = choose(monday, None, args.style, args.camera, avoid=recent, exclude=[first["id"]])
-        return got
+        twins = [s["id"] for s in in_season if s not in others]
+        return choose(monday, None, args.style, args.camera, avoid=recent, exclude=twins,
+                      taken=past)
 
     # Each brief: (style, setting, camera, the director's decision or None, a note).
     briefs: list[tuple[dict, dict, dict, dict | None, str]] = []
+    lonely = False   # the rotation found no second fresh theme: one picture, one model
     style, setting, composition = rotation()
     setting_note = "forced by --setting" if args.setting else ""
 
@@ -581,7 +665,7 @@ def main() -> int:
             director_called = True
             director = ask_director(run_id, ctx, guests, cfg, monday, prior_rows,
                                     written_mode, n_children, freeze=not args.dry_run,
-                                    pictures=2 if pair else 1)
+                                    pictures=2 if pair else 1, themes=themes)
             if director is None:
                 setting_note = "rotation (the director gave no usable answer)"
     if director is not None:
@@ -597,6 +681,7 @@ def main() -> int:
         briefs.append((style, setting, composition, None, setting_note))
         second = rotation(setting) if pair else None
         if second is None:
+            lonely = pair
             pair = False
         else:
             st2, set2, cam2 = second
@@ -604,6 +689,10 @@ def main() -> int:
                 cam2 = COMPOSITIONS[(COMPOSITIONS.index(cam2) + 1) % len(COMPOSITIONS)]
             briefs.append((st2, set2, cam2, None, "rotation's second picture: the next "
                            "setting in season, not the first and not recently on the wall"))
+        if director_called:
+            # The attempt log's last line: what the wall got INSTEAD of the director's idea.
+            scene_director.record(run_id, {"outcome": "rotation", "dry": args.dry_run,
+                                           "settings": [b[1]["id"] for b in briefs]})
 
     dog_moods = scene_dog.load()
     season = scene_activities.SEASON_OF_MONTH[monday.month]
@@ -739,6 +828,15 @@ def main() -> int:
         for note in ctx["notes"]:
             print(f"          {note}")
     print("guests  : " + (", ".join(g["id"] for g in guests) if guests else "none"))
+    if history is None:
+        print(f"themes  : COULD NOT READ THE WALL ({wall_error}) — nothing is held back, may repeat")
+    else:
+        print(f"themes  : {len(used)} taken in the last {theme_table['days']} days"
+              + (" — " + scene_memory.themes_line(used) if used else ""))
+        if director is None:
+            # Only the rotation steps past a theme by releasing one; the director invents instead.
+            for why in dict.fromkeys(theme_notes):
+                print(f"          {why}")
     plans: list[dict] = []
     for i, (st, se, cam, dec, note) in enumerate(briefs):
         got = plan(i, st, se, cam, dec, note, plans[0]["style"]["id"] if plans else None)
@@ -747,16 +845,28 @@ def main() -> int:
         plans.append(got)
 
     print()
-    if len(plans) == 2:
-        # ONE MODEL EACH: each picture's family default, and when both families want the same
-        # model the run's parity says which picture keeps it, so neither model always draws
-        # "the week's answer".
-        models = pair_models([p["style"] for p in plans], parity=1 if part == "b" else 0)
+    if args.model:
+        # A PERSON NAMED THE MODEL: every brief of the run is drawn on it, one picture each. The
+        # model is in the id like every other axis pinned by hand, so these never overwrite the
+        # run's own pair. Activities freeze under the BASE id, so both draw the same brief.
+        sys.path.insert(0, str(HERE))
+        import fal_api  # noqa: E402  (a sibling module; no key is read)
+        if args.provider != "fal" or args.model not in fal_api.MODELS:
+            print(f"--model takes a fal scene model with --provider fal; allowed: "
+                  + ", ".join(fal_api.MODELS), file=sys.stderr)
+            return 2
+        planned = [(f"{p['id']}-{SHORT.get(args.model, args.model.split('/')[-2])}", args.model, p)
+                   for p in plans]
+    elif len(plans) == 2:
+        # ONE MODEL EACH: each picture's own default (its style's pin, else its family's).
+        models = pair_models([p["style"] for p in plans])
         planned = [(f"{p['id']}-{SHORT.get(m, m.split('/')[-2])}", m, p)
                    for p, m in zip(plans, models)]
     else:
         planned = [(cid, m, plans[0]) for cid, m in
                    candidates(plans[0]["id"], plans[0]["style"], args.provider, args.candidates)]
+        if lonely:
+            planned = planned[:1]
     for cid, model, _ in planned:
         print(f"candidate: {cid}" + (f"  ({model})" if model else ""))
     # The writer is paid only when it will actually run: written mode, no story moment or premise
@@ -766,7 +876,10 @@ def main() -> int:
     # made this run is in the ledger, so the budget line counts it as spent, not as projected.
     director_calls = 1 if use_director and director is None and not director_called else 0
     budget_line, over_budget = budget(cfg, args.provider, [m for _, m, _ in planned], text_calls,
-                                      director_calls)
+                                      director_calls, finder=args.finder)
+    print(f"finder  : {args.finder}"
+          + (f"  ({claude_vision.MODEL}, on this host's Claude login)"
+             if args.finder == "claude" else ""))
     print(f"budget  : {budget_line}")
     if over_budget:
         print("over the weekly budget (scenes.weeklyBudgetUsd): nothing generated. The wall "
@@ -818,11 +931,12 @@ def main() -> int:
     # missing one fails before anything is generated, instead of after the image has been paid
     # for. The timer supplies them with `op run --env-file=tools/op.env`.
     env = dict(os.environ)
-    for var in NEEDED_KEYS[args.provider]:
+    for var in dict.fromkeys(NEEDED_KEYS[args.provider] + FINDER_KEYS[args.finder]):
         if not env.get(var):
             print(f"{var} is not set (tools/op.env.example shows the 1Password form)",
                   file=sys.stderr)
             return 2
+    # The claude finder has no key: it was ASKED instead, near the top, before the director.
 
     out = pathlib.Path(os.environ.get("SCENE_OUT_DIR", "/tmp")) / "scene-week"
     out.mkdir(parents=True, exist_ok=True)
@@ -908,6 +1022,7 @@ SHORT = {
     "fal-ai/nano-banana-2/edit": "nb2",
     "fal-ai/nano-banana-pro/edit": "nbpro",
     "fal-ai/flux-2-pro/edit": "flux",
+    "openai/gpt-image-2.5/flare/edit": "gpt25",
 }
 
 
@@ -928,25 +1043,15 @@ def candidates(base_id: str, style: dict, provider: str, count: int) -> list[tup
     return [(f"{base_id}-{SHORT.get(m, m.split('/')[-2])}", m) for m in chosen]
 
 
-def pair_models(styles: list[dict], parity: int) -> list[str]:
-    """One fal model for each of a run's two pictures: each style's own default. When both want
-    the same model, the picture at index `parity` keeps it and the other takes its next allowed
-    one, so the two candidates are still two models and neither always draws the first brief."""
+def pair_models(styles: list[dict]) -> list[str]:
+    """One fal model for each of a run's two pictures: the style's own `model` when it pins one,
+    else its family's default. Until 2026-11-13 two pictures that wanted the same model were
+    forced onto two, which was a leftover from the pair being one brief drawn twice; the two
+    are different pictures now, and the household chose one model to draw both."""
     sys.path.insert(0, str(HERE))
     import fal_api  # noqa: E402  (a sibling module; imported here so --dry-run needs no key)
-    orders = []
-    for st in styles:
-        ordered = fal_api.allowed_for(st.get("family", "illustration"))
-        if st.get("model"):
-            ordered = [st["model"]] + [m for m in ordered if m != st["model"]]
-        orders.append(ordered)
-    first = [o[0] for o in orders]
-    if first[0] != first[1]:
-        return first
-    other = 1 - parity
-    out = list(first)
-    out[other] = next((m for m in orders[other] if m != first[parity]), first[parity])
-    return out
+    return [st.get("model") or fal_api.allowed_for(st.get("family", "illustration"))[0]
+            for st in styles]
 
 
 def offer(scene_id: str, model: str | None, style: dict, setting: dict, composition: dict,
@@ -1000,9 +1105,8 @@ def offer(scene_id: str, model: str | None, style: dict, setting: dict, composit
     # The gate. It refuses on a child under the tap floor, under the height floor, inside the
     # inert gutter, facing the wrong way, not fully clothed, or matched to the wrong portrait —
     # and a refusal here is a SUCCESSFUL week, because the alternative is a dead-end screen.
-    finder_provider = "nous" if args.provider == "nous" else "fal"
     step = run(
-        [sys.executable, str(HERE / "scene-regions.py"), "--provider", finder_provider,
+        [sys.executable, str(HERE / "scene-regions.py"), "--provider", args.finder,
          *(["--flat-scale"] if PREMISE_BY_ID.get(premise_id, {}).get("flat_scale") else []),
          *(["--swimwear"] if setting.get("swimwear") else []),
          *(["--guests-file", str(guests_file)] if guests_file else []),

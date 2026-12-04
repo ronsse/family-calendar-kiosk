@@ -48,6 +48,10 @@ SCENE_ACTIVITY_SOURCES = ("written", "table")
 # arithmetic only. `shareTitles` lets the director and the brief read one-off event TITLES and
 # visitors' descriptions; off, they see counts by category, as before.
 SCENE_DIRECTORS = ("ai", "rotation")
+# Who LOOKS at a drawn picture (2026-11-13): the region finder, tools/scene-regions.py. `None`
+# follows the drawing provider as it always did (nous draws, nous looks; otherwise fal). `claude`
+# asks the `claude` CLI on this host, on its own login, and costs no fal credit.
+SCENE_FINDERS = ("fal", "nous", "claude")
 PET_KINDS = ("dog",)
 MAX_PETS = 1
 PET_NAME_MAX = 24
@@ -70,6 +74,7 @@ DEFAULTS: dict[str, Any] = {
     "scenes": {
         "mode": "generated",
         "provider": "fal",
+        "finder": None,
         "styles": None,
         "settings": None,
         "premises": ["plain"],
@@ -194,6 +199,8 @@ def _scenes(v: Any, errors: list[str]) -> dict | None:
         errs.append(f"scenes.mode: must be one of {', '.join(SCENE_MODES)}")
     if out["provider"] not in SCENE_PROVIDERS:
         errs.append(f"scenes.provider: must be one of {', '.join(SCENE_PROVIDERS)}")
+    if out["finder"] is not None and out["finder"] not in SCENE_FINDERS:
+        errs.append(f"scenes.finder: must be null or one of {', '.join(SCENE_FINDERS)}")
     if out["styles"] is not None and not _is_id_list(out["styles"]):
         errs.append("scenes.styles: must be null or a list of ids")
     if out["settings"] is not None and not _is_id_list(out["settings"]):

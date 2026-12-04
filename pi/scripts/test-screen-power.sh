@@ -38,9 +38,16 @@ echo "$*" >> "$WLOPM_CALLS"
 case "$1" in --on) echo on > "$WLOPM_STATE" ;; --off) echo off > "$WLOPM_STATE" ;; esac
 STUB
 chmod +x "$STUBS/wlopm"
+# `systemctl` records what it was asked to do; nothing is ever restarted by a test.
+cat > "$STUBS/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$SYSTEMCTL_CALLS"
+STUB
+chmod +x "$STUBS/systemctl"
 
 export PATH="$STUBS:$PATH" XDG_RUNTIME_DIR="$RUN" WAYLAND_DISPLAY=wayland-0
-export WLOPM_STATE="$WORKDIR/state" WLOPM_CALLS="$WORKDIR/calls"
+export WLOPM_STATE="$WORKDIR/state" WLOPM_CALLS="$WORKDIR/calls" SYSTEMCTL_CALLS="$WORKDIR/systemctl-calls"
+restarts() { grep -c 'restart kiosk.service' "$SYSTEMCTL_CALLS" 2>/dev/null || true; }
 
 # run <screen state before> <now> [args...] — leaves the state in $WLOPM_STATE, calls in $WLOPM_CALLS
 run() {
@@ -86,6 +93,20 @@ run on 23:40;          assert "a hold older than 30 min expires"    '[ "$(state)
 : > "$RUN/screen-power.wake"; touch -d '29 minutes ago' "$RUN/screen-power.wake"
 run on 23:40;          assert "a hold younger than 30 min stands"   '[ "$(state)" = on ]'
 rm -f "$RUN/screen-power.wake"
+
+echo "a kiosk started while the screen was off"
+NOTE="$RUN/kiosk-started-dark"
+: > "$SYSTEMCTL_CALLS"; rm -f "$NOTE"
+run off 06:00; assert "no note: lighting the screen restarts nothing" '[ "$(restarts)" = 0 ]'
+: > "$NOTE"
+run off 03:00; assert "still dark: the note waits"                    '[ "$(restarts)" = 0 ] && [ -e "$NOTE" ]'
+run off 06:00; assert "screen comes on: the kiosk is restarted"       '[ "$(state)" = on ] && [ "$(restarts)" = 1 ]'
+: > "$SYSTEMCTL_CALLS"
+run on 12:00;  assert "a note left in daylight is acted on too"       '[ "$(restarts)" = 1 ]'
+: > "$SYSTEMCTL_CALLS"
+run off 23:00 --wake; assert "a touch at night counts as on"          '[ "$(restarts)" = 1 ]'
+rm -f "$NOTE" "$RUN/screen-power.wake"; : > "$SYSTEMCTL_CALLS"
+run on 12:00;  assert "note gone: quiet again"                        '[ "$(restarts)" = 0 ] && [ ! -s "$WORKDIR/out" ]'
 
 echo "edges"
 rm -f "$RUN/wayland-0"

@@ -89,6 +89,7 @@ test('(c) every validation refuses its own bad case, as "<path>: <why>"', () => 
     [{ pets: [{ id: 'Dog!', kind: 'dog', name: 'Rex' }] }, 'pets[0].id:'],
     [{ scenes: { mode: 'sometimes' } }, 'scenes.mode:'],
     [{ scenes: { provider: 'openai' } }, 'scenes.provider:'],
+    [{ scenes: { finder: 'gemini' } }, 'scenes.finder:'],
     [{ scenes: { styles: 'all' } }, 'scenes.styles:'],
     [{ scenes: { settings: [1] } }, 'scenes.settings:'],
     [{ scenes: { premises: null } }, 'scenes.premises:'],

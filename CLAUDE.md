@@ -190,6 +190,11 @@ The kiosk's one knob is `DASHBOARD_URL` in `<pi>/.config/kiosk.env` (seeded from
   guardrail (a model that draws four children produces a picture that LOOKS like a scene and
   is not one), and it appends every paid call to `db/fal-ledger.jsonl` because fal has no
   balance API and no cost in its responses — `python3 tools/fal_api.py` prints the total.
+  **GPT Image 2.5 (`openai/gpt-image-2.5/flare/edit`, about $0.065, `-gpt25`) draws every
+  family since 2026-11-13**, on the household's word after one trial run of two pictures; it
+  has never drawn an anime or render style. Going back is `DEFAULT_FOR_FAMILY`, plus the
+  digest fixture. A `MODELS` entry marked `trial` is never chosen by the timer; only a person
+  draws on it, with `scene-week.py --model <id>`.
 - **The cast is a FILE, and the generator and the finder read the same one.** `db/cast.json`
   (gitignored; `db/cast.example.json` is the committed synthetic twin) carries each child's
   age, sex, hair and height, and `tools/scene_cast.py` turns it into the prompt's roster,
@@ -227,13 +232,27 @@ The kiosk's one knob is `DASHBOARD_URL` in `<pi>/.config/kiosk.env` (seeded from
   every call made before 2026-09-16. Default provider is fal ($0.053 on `gpt-image-2/edit`,
   ledgered) rather than Nous ($0.15, no ledger, and a dry account 402s only on the real call).
 - **`scene-week.py` offers TWO candidates, and a refusal of one is not a failed week.**
-  Since 2026-10-28 they are two DIFFERENT pictures (own setting, style, seed, activities, one
-  model each: `{run}-{settingA}-gpt`, `{run}-{settingB}-nb2`); a forced `--setting` or an old
-  single-format frozen decision is still one brief drawn by both models
-  (`docs/scene-variety-plan.md`). Each goes through the finder on its own. Exit 1 means neither was offered; exit 2 means something ERRORED (not judged) and a
+  Since 2026-10-28 they are two DIFFERENT pictures (own setting, style, seed, activities), both
+  on the default model since 2026-11-13 (`{run}-{settingA}-gpt25`, `{run}-{settingB}-gpt25`);
+  a forced `--setting` or an old single-format frozen decision is still one brief drawn by two
+  models (`docs/scene-variety-plan.md`). Each goes through the finder on its own. Exit 1 means neither was offered; exit 2 means something ERRORED (not judged) and a
   re-run reuses the images. The finder runs on fal too (`any-llm/vision`, Gemini 2.5 Flash) —
   the box order is pinned to Gemini's `[ymin,xmin,ymax,xmax]` and a model change is a
   coordinate-order change; Qwen answered `[xmin,ymin,...]` the same day.
+- **The finder has a second door, the `claude` CLI on the host's own login** (2026-11-13,
+  `scenes.finder: "claude"`, `tools/claude_vision.py`). fal's vision endpoint bills $0.01 a
+  request, about seven a picture, and is marked deprecated; **the ledger prices it at $0.003,
+  so never quote vision cost from the ledger.** Four things are load-bearing: **(1)** Claude
+  answers absolute PIXELS `[x1,y1,x2,y2]` on the image as resized before upload, so
+  `claude_prompt`/`claude_answer` translate at the door and the fal question stays
+  byte-identical; **(2)** the door strips `ANTHROPIC_API_KEY` from the child's environment,
+  because with it set the CLI bills per token instead of the plan, silently, and it never
+  passes `--bare`, which ignores the login; **(3)** a missing, logged-out or rate-limited CLI
+  is exit 2 (retried), never 3; **(4)** Claude reads `mostly_whole` of the DRAWING, so
+  `CLAUDE_MEANS` defines the word for that door only. Opus is the default by measurement on
+  50 pictures (`docs/scenes.md` §4): Haiku's boxes lost heads, Sonnet's overlapped. It is
+  stricter than Gemini on look-alikes, and a borderline picture can change verdict between
+  runs. `python3 tools/claude_vision.py --check`; `--finder fal` is the one-run way back.
 - **A scene has FIVE axes now, and the fifth is opt-in.** Setting (where), style (how drawn),
   camera (where you stand), activities (what they do) and PREMISE (what KIND of picture —
   `tools/scene-premises.json`: `busy-town` seek-and-find, `cutaway`, `giants`, `tiny`, and
@@ -263,8 +282,11 @@ The kiosk's one knob is `DASHBOARD_URL` in `<pi>/.config/kiosk.env` (seeded from
   `2026-W43` covers Sun..Tue, `2026-W43b` Wed..Sat — the days each picture is up — and ids
   carry the run (`2026w43b-…`). `tools/scene_director.py` (one ~$0.002 text call) reads the
   frozen brief and picks a catalog or INVENTED setting, style, camera and premise from the
-  household's own tables, validated like the activity writer; a valid answer freezes in
-  `db/scene-director/<run>.json`, two refusals fall back to the rotation and freeze NOTHING.
+  household's own tables; a valid answer freezes in `db/scene-director/<run>.json`, four
+  refusals fall back to the rotation and freeze NOTHING. **Its only word ban is swearing**
+  (2026-11-12, household ruling; names and `prompt_guard` stay): "signs", "banners" and
+  unlisted tags had cost two runs, so slips are MENDED in code and every attempt is kept —
+  `python3 tools/scene_director.py --log`.
   It picks BOTH pictures and code refuses a pair in one place, in one style, or with no
   invented place; the rotation fallback skips the wall's six recent settings too.
   A dry run does not ask unless `--ask-director`. **A `"manual": true` setting is never offered**
@@ -330,6 +352,10 @@ The kiosk's one knob is `DASHBOARD_URL` in `<pi>/.config/kiosk.env` (seeded from
   AND the finder; both still mean a covered top and covered bottoms, the top may just be a swim
   shirt. `check_tables` refuses a swimwear setting with a season — it is forced-only, always an
   adult's choice. To add a lake or beach day, copy the pattern; do not touch `CLOTHED_V2`.
+  **The FINDER's question is wider than the generator's, on the household's ruling (2026-11-08):**
+  a leotard, a dance or gymnastics outfit and a swimsuit are fully clothed; bare-chested,
+  underwear or nothing on either half is not. "Both a top and bottoms" refused a ballerina and a
+  gymnast in four pictures of four, two of them drawn in separate pieces.
 - **Distance is not age, and the finder learned it two weeks late.** The find-difficulty bands
   (2026-09-24) put children at different depths; the locator still matched on "relative size",
   so a far-back eldest got swapped with her sister and the verifier refused the picture. Fixed
@@ -519,6 +545,15 @@ The kiosk's one knob is `DASHBOARD_URL` in `<pi>/.config/kiosk.env` (seeded from
   the catalog keeps its own style** so a retry is the same picture, which means re-drawing an
   existing id in a new style needs `--style` (a new id). `--style` is never second-guessed. The
   dry run's `style :` line says which happened. `npm run verify:styles`.
+- **The wall remembers THEMES, not just places** (2026-11-12, `tools/scene-themes.json`). A
+  library, a Halloween book fair and a book fair were three ids and one idea, paid for three
+  times. Every picture of the last 120 days takes its theme (`scene_memory.used_themes`); the
+  director is refused for choosing OR inventing into one (a new place declares a `theme`, and
+  its id and description are read too, so `cloud-library` is books and sky), and the rotation
+  steps past them. **When nothing in season is fresh the rotation buys ONE picture on one
+  model**, the theme used longest ago, never a second. An occasion word (halloween, birthday)
+  is ignored, not grouped. Two same-idea pictures getting through means the table lacks a
+  group: add one, do not shorten the window. `python3 tools/scene_memory.py` lists them.
 - **`--style` forces a style and BECOMES PART OF THE ID.** `--setting X --style photoreal` is
   how the same place gets drawn two ways in one week; without the id carrying it, the second run
   overwrites the first candidate's files in the volume. Every axis a person pins by hand is in
@@ -801,6 +836,11 @@ The kiosk's one knob is `DASHBOARD_URL` in `<pi>/.config/kiosk.env` (seeded from
   a fault — touch it, and `screen-idle.service` (swayidle, started from labwc's autostart) holds
   it on until five idle minutes. Never add `wlopm --on` to a watchdog: it would fight the
   schedule. `journalctl --user -u screen-power` logs only the changes.
+- **A kiosk started while the screen is off comes up as a WINDOW** (2026-11-19: tab strip and
+  address bar on the wall all day). `kiosk-watchdog` restarted Chromium at 03:00 on a network
+  blip; with the output off labwc cannot fullscreen it and never does later. `kiosk-run.sh`
+  now leaves `kiosk-started-dark` in the runtime dir and `screen-power.sh` restarts the kiosk
+  once the screen is on. Reproduced and verified on the panel; `pi/scripts/test-screen-power.sh`.
 - **Google Home is the device layer; this project never absorbs it** (PRD §4). Largely settled
   by ADR-0004 — with HA reduced to a calendar source there is no smart home here to confuse it
   with — but the pressure to cross the line recurs, so the test stands: *would Google Home ever

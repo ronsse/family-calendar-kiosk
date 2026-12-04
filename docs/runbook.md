@@ -454,11 +454,43 @@ docker exec family-calendar-wall node -e \
 
 ## 6. The weekly picture
 
-Two new search-and-find scenes are generated **Sunday 02:30** by `scene-week.timer`, a
-systemd *user* unit (`stacks/wall/systemd/`, installed by `install.sh`) — one from each of two
-fal.ai models, so the Sunday review is a choice rather than a verdict. It costs about
-**$0.20** — the two images plus the vision passes that find the three children in each.
-`python3 tools/fal_api.py` prints what has been spent so far (fal has no balance page).
+Two new search-and-find scenes are generated **Sunday and Wednesday 02:30** by
+`scene-week.timer`, a systemd *user* unit (`stacks/wall/systemd/`, installed by `install.sh`) —
+one from each of two fal.ai models, so the review is a choice rather than a verdict. The two
+images cost about **$0.18**. The finder that locates the three children in each is a separate
+choice, `scenes.finder` in `db/household.json`:
+
+| `scenes.finder` | Runs on | Costs | Needs |
+|---|---|---|---|
+| `null` or `"fal"` | fal's vision endpoint | about $0.07 a picture ($0.01 a request, about seven requests) | `FAL_KEY` |
+| `"claude"` | the `claude` command on this host | plan usage, no dollars | a `claude` login for the user the timer runs as |
+
+`python3 tools/fal_api.py` prints what the ledger has recorded (fal has no balance API). The
+ledger prices a vision request at $0.003, so with the fal finder it reads low; fal's dashboard
+is the real figure.
+
+**The Claude finder's login.** `python3 tools/claude_vision.py --check` asks the command one
+question and prints `claude door OK` or the reason it failed. `scene-week.py` asks the same
+question first, before the director or anything else that costs money. The login stored by
+`claude` in the home directory is enough for the timer, but it has a fixed lifetime:
+`claude auth status` prints when it ends (`loginExpiresAt`), and after that the journal says
+`this login reached its time limit and cannot be renewed`. To make the timer independent of
+that file, run `claude setup-token` once and add the token it prints to 1Password, then
+reference it as `CLAUDE_CODE_OAUTH_TOKEN` in `tools/op.env` (`tools/op.env.example` has the
+line). A missing login, an expired one and a plan limit are all exit 2, so the timer retries
+them and never reads them as a refusal. `--finder fal` on the command line overrides the file
+for one run.
+
+**When the login has ended.** A retry clears a plan limit, but not a missing or expired login:
+all four retries fail the same way and the unit is left `failed`. To recover:
+
+1. As the user the timer runs as, run `claude auth login`, then
+   `python3 tools/claude_vision.py --check`.
+2. The unit stays `failed` (`systemctl --user is-failed scene-week.service`) until a run
+   succeeds. The failed run does not come back by itself: the next one is the next Sunday or
+   Wednesday. To make the missed run now, `systemctl --user start scene-week.service`. That is
+   a full run at the full price, and the unit's start limit refuses it until six hours after
+   the first failed try.
 
 **It never changes what is on the wall.** The scene is registered as a `candidate`, and a
 candidate is not eligible for display at any price: somebody has to look at it and approve it.
@@ -489,6 +521,7 @@ Three failure modes worth knowing:
 |---|---|---|
 | `REFUSED by the region finder` | The gate worked. A child was under the tap floor, too small, overlapping another child's target by more than 25%, facing wrong, or matched to the wrong portrait | Nothing, if the other candidate was offered. The image is kept in `/tmp/scene-week/`; delete it and re-run to buy another, or wait for next week |
 | `ERRORED — not judged` | It never got an answer — an upstream 5xx, not a judgement | Re-run. Generated images are reused, so this costs only the vision passes |
+| `the claude finder cannot answer: …` before anything is spent, exit 2 | The Claude finder's command is missing, logged out, past its login's time limit, or over its plan limit | `python3 tools/claude_vision.py --check` says which. A plan limit clears and the timer retries. A login does not: see "When the login has ended" above, or run once with `--finder fal` |
 | `fal submit 402` / `403` | The fal balance is out, or the key is wrong | Top up at fal.ai; the key is the `op://` reference in `tools/op.env` |
 | `registration reported success but … is NOT in the catalog` | The container is older than the script | `cd stacks/wall && op run --env-file=op.env -- docker compose up -d --build` |
 

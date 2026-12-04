@@ -23,7 +23,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const FIXTURE = 'test/fixtures/prompt-v2.example.txt';
-// sha256 draw digest for the fixture's arguments (prompt, provider fal, gpt-image-2, seed 1,
+// sha256 draw digest for the fixture's arguments (prompt, provider fal, the illustration
+// family's default model (GPT Image 2.5 since 2026-11-13, when it was regenerated), seed 1,
 // the three committed avatars). The avatars are hashed by content, so the digest is a property
 // of WHICH avatars are committed: it lives in a file, and the public build overlays its own
 // (tools/release/public-assets/) alongside the public avatars.
@@ -214,6 +215,70 @@ test('an uncapped household says so on the dry run', () => {
   });
 });
 
+test('the finder follows the drawing provider until the household names one, and claude costs no fal', () => {
+  withTmp((dir) => {
+    const capped = { weeklyBudgetUsd: 100 };
+    const unset = sceneWeek({ household: household(dir, capped) });
+    assert.equal(unset.status, 0, unset.out);
+    assert.match(unset.out, /^finder {2}: fal$/m);
+    assert.doesNotMatch(unset.out, /finder \$0\.000,/);
+
+    const nous = sceneWeek({ household: household(dir, { weeklyBudgetUsd: null }), args: ['--provider', 'nous'] });
+    assert.equal(nous.status, 0, nous.out);
+    assert.match(nous.out, /^finder {2}: nous$/m);
+
+    // A dry run never asks the CLI: the line names the door and the projection drops to nothing.
+    const claude = sceneWeek({ household: household(dir, { ...capped, finder: 'claude' }) });
+    assert.equal(claude.status, 0, claude.out);
+    assert.match(claude.out, /^finder {2}: claude {2}\(\S+, on this host's Claude login\)$/m);
+    assert.match(claude.out, /finder \$0\.000,/);
+
+    const flag = sceneWeek({ household: household(dir, { ...capped, finder: 'claude' }), args: ['--finder', 'fal'] });
+    assert.match(flag.out, /^finder {2}: fal$/m);
+  });
+});
+
+// --- A model on trial (2026-11-13) ---------------------------------------------------------------
+// `trial` is what keeps an unmeasured model out of the timer: a model that draws four children
+// produces a picture that LOOKS like a scene, so only a person naming it may draw on it.
+
+test('a model on trial is never chosen for a family; only a person naming it reaches it', () => {
+  const r = spawnSync('python3', ['-c', [
+    'import sys, json',
+    'sys.path.insert(0, "tools")',
+    'import fal_api',
+    // A stand-in, so the rule is tested whether or not a real model is on trial this month.
+    'fal_api.MODELS["test/on-trial/edit"] = {"price": 0.01, "trial": True, "styles": ("illustration", "anime", "render")}',
+    'trial = [m for m, spec in fal_api.MODELS.items() if spec.get("trial")]',
+    'fams = sorted({f for spec in fal_api.MODELS.values() for f in spec["styles"]})',
+    'chosen = sorted({m for f in fams for m in fal_api.allowed_for(f)})',
+    'print(json.dumps({"trial": trial, "chosen": chosen, "defaults": list(fal_api.DEFAULT_FOR_FAMILY.values())}))',
+  ].join('\n')], { encoding: 'utf8', env: cleanEnv({}) });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout) as { trial: string[]; chosen: string[]; defaults: string[] };
+  assert.ok(got.trial.includes('test/on-trial/edit'), r.stdout);
+  for (const m of got.trial) {
+    assert.ok(!got.chosen.includes(m), `${m} is on trial and allowed_for offers it`);
+    assert.ok(!got.defaults.includes(m), `${m} is on trial and is a family default`);
+  }
+});
+
+test('--model draws every brief on the named model and puts it in the id; an unknown one is refused', () => {
+  withTmp((dir) => {
+    const hh = household(dir, { weeklyBudgetUsd: 100 });
+    const named = sceneWeek({ household: hh, args: ['--model', 'openai/gpt-image-2.5/flare/edit'] });
+    assert.equal(named.status, 0, named.out);
+    const candidates = named.out.split('\n').filter((l) => l.startsWith('candidate: '));
+    assert.ok(candidates.length > 0, named.out);
+    for (const line of candidates) {
+      assert.match(line, /-gpt25 {2}\(openai\/gpt-image-2\.5\/flare\/edit\)$/);
+    }
+    const unknown = sceneWeek({ household: hh, args: ['--model', 'fal-ai/not-a-scene-model/edit'] });
+    assert.equal(unknown.status, 2, unknown.out);
+    assert.match(unknown.out, /--model takes a fal scene model/);
+  });
+});
+
 test('the timer wrapper reports a missing env file as 2 (retry), never as 1 (a refusal)', () => {
   withTmp((dir) => {
     const r = spawnSync('bash', ['tools/scene-week-timer.sh', '--dry-run', '--no-context'], {
@@ -340,7 +405,7 @@ test('a frozen director decision is used, and its setting wins over the rotation
   });
 });
 
-test('two pictures a run: two places, one model each; a forced --setting is still a comparison pair', () => {
+test('two pictures a run: two places, both on the default model; a forced --setting is still a comparison pair', () => {
   withTmp((dir) => {
     const w = sceneWeek({ household: household(dir, {}), args: ['--week', '2026-W43b'] });
     assert.equal(w.status, 0, w.out);
@@ -352,12 +417,16 @@ test('two pictures a run: two places, one model each; a forced --setting is stil
     const a: [string, string] = cands[0] ?? ['', ''];
     const b: [string, string] = cands[1] ?? ['', ''];
     assert.ok(a[0].includes(settings[0] ?? '?') && b[0].includes(settings[1] ?? '?'), w.out);
-    assert.notEqual(a[1], b[1], 'one model each');
+    // Two briefs need no second model to tell them apart (they did until 2026-11-13).
+    assert.deepEqual([a[1], b[1]], ['openai/gpt-image-2.5/flare/edit', 'openai/gpt-image-2.5/flare/edit']);
+    assert.notEqual(a[0], b[0], 'two ids');
 
+    // ONE brief offered twice is the case that still needs two models, or it is one picture.
     const forced = sceneWeek({ household: household(dir, {}), args: ['--week', '2026-W43b', '--setting', 'snowy-hill'] });
     assert.equal(forced.status, 0, forced.out);
     assert.equal([...forced.out.matchAll(/^id {6}: /gm)].length, 1, forced.out);
-    assert.equal([...forced.out.matchAll(/^candidate: 2026w43b-snowy-hill-/gm)].length, 2, forced.out);
+    assert.deepEqual([...forced.out.matchAll(/^candidate: (\S+)/gm)].map((m) => m[1]),
+      ['2026w43b-snowy-hill-gpt25', '2026w43b-snowy-hill-gpt']);
   });
 });
 
@@ -378,8 +447,10 @@ test('a frozen pair of decisions draws two pictures, each in its own place and s
     assert.match(w.out, /director: the first idea/);
     assert.match(w.out, /director: the second idea/);
     assert.match(w.out, /^setting : ski-lodge {2}\(invented by the director\)$/m);
-    assert.deepEqual([...w.out.matchAll(/^candidate: (\S+)/gm)].map((m) => (m[1] ?? '').replace(/-(gpt|nb2)$/, '')),
-      ['2026w43b-snowy-hill', '2026w43b-ski-lodge']);
+    // Both on the default model, an illustration style and an anime one alike: the run's two
+    // pictures are two briefs, and nothing forces them onto two models any more (2026-11-13).
+    assert.deepEqual([...w.out.matchAll(/^candidate: (\S+)/gm)].map((m) => m[1]),
+      ['2026w43b-snowy-hill-gpt25', '2026w43b-ski-lodge-gpt25']);
   });
 });
 
